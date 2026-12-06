@@ -6,13 +6,13 @@ frontend web sem build (`frontend/`), app **Flutter** (`app_mobile/`, Sprint 3).
 
 Leia, nesta ordem:
 
-1. [`docs/SPRINT3-ESTADO.md`](docs/SPRINT3-ESTADO.md): o que já foi feito, decisões e
+1. [`docs/SPRINT4-ESTADO.md`](docs/SPRINT4-ESTADO.md) (sprint atual) e [`docs/SPRINT3-ESTADO.md`](docs/SPRINT3-ESTADO.md): o que já foi feito, decisões e
    limitações do ambiente (JDK/Flutter portáteis, sem emulador, sem RabbitMQ). **Mantenha-o
    atualizado** a cada etapa: é a memória do projeto entre sessões.
 2. [`README.md`](README.md): arquitetura e como executar.
 3. [`RESPOSTAS.md`](RESPOSTAS.md): respostas às perguntas dos roteiros (citar sempre o
    comportamento observado nas execuções reais, com data/hora das evidências).
-4. Roteiros: `Roteiro_Projeto_Sprint2_ICEIBank.md` e `docs/roteiro-sprint3/`.
+4. Roteiros: `Roteiro_Projeto_Sprint2_ICEIBank.md`, `docs/roteiro-sprint3/` e `docs/roteiro-sprint4/`.
 
 Convenções:
 

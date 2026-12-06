@@ -12,7 +12,7 @@
 	<artifactId>iceibank</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>iceibank-agencia</name>
-	<description>Agencia do ICEIBank - Sprint 3 (REST/MVC + JWT + RabbitMQ + relogio vetorial + eleicao de lider Bully + sincronizacao offline-first)</description>
+	<description>Agencia do ICEIBank - Sprint 4 (REST/MVC + JWT + RabbitMQ + relogio vetorial + Bully + offline-first + 2PC + containers + LocalStack)</description>
 	<url/>
 	<licenses>
 		<license/>
@@ -30,6 +30,17 @@
 		<java.version>25</java.version>
 		<jjwt.version>0.12.6</jjwt.version>
 	</properties>
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>software.amazon.awssdk</groupId>
+				<artifactId>bom</artifactId>
+				<version>2.46.7</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 	<dependencies>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -61,6 +72,25 @@
 			<artifactId>jjwt-jackson</artifactId>
 			<version>${jjwt.version}</version>
 			<scope>runtime</scope>
+		</dependency>
+
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>sns</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>software.amazon.awssdk</groupId>
+					<artifactId>netty-nio-client</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>software.amazon.awssdk</groupId>
+					<artifactId>apache-client</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>url-connection-client</artifactId>
 		</dependency>
 
 		<dependency>

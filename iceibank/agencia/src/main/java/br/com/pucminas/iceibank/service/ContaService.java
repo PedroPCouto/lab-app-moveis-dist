@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Service;
 
@@ -21,15 +20,23 @@ import br.com.pucminas.iceibank.model.Evento;
 
 @Service
 public class ContaService {
-    private final Map<Integer, Conta> contas = new ConcurrentHashMap<>();
+    private final Map<Integer, Conta> contas;
+    private final EstadoDuravel estado;
     private final AgenciaConfig config;
     private final RelogioVetorial relogio;
     private final RegistroEventos registro;
 
-    public ContaService(AgenciaConfig config, RelogioVetorial relogio, RegistroEventos registro) {
+    public ContaService(AgenciaConfig config, RelogioVetorial relogio, RegistroEventos registro,
+                        EstadoDuravel estado) {
         this.config = config;
         this.relogio = relogio;
         this.registro = registro;
+        this.estado = estado;
+        this.contas = estado.contas();
+    }
+
+    public EstadoDuravel estado() {
+        return estado;
     }
 
     public Conta criar(int id, String nomeAluno, BigDecimal saldoInicial, Autenticacao auth) {
@@ -37,19 +44,19 @@ public class ContaService {
             throw ApiException.requisicaoInvalida("Conta " + id + " nao pertence a esta agencia. "
                     + "Responsavel: agencia " + AgenciaConfig.agenciaResponsavel(id) + ".");
         }
-        if (contas.containsKey(id)) {
-            throw ApiException.conflito("Conta ja existe.");
-        }
-
         String nome = (nomeAluno == null || nomeAluno.isBlank()) ? auth.nome() : nomeAluno;
-        Conta conta = new Conta(id, nome, auth.sujeito(), saldoInicial);
-
-        int[] ts = relogio.eventoLocal();
-        contas.put(id, conta);
-        registro.registrar("CRIAR_CONTA", ts, detalhes(
-                "id", id, "nomeAluno", nome, "dono", auth.sujeito(), "saldoInicial", conta.getSaldo()));
-
-        return conta;
+        return estado.comTrava(() -> {
+            if (contas.containsKey(id)) {
+                throw ApiException.conflito("Conta ja existe.");
+            }
+            Conta conta = new Conta(id, nome, auth.sujeito(), saldoInicial);
+            int[] ts = relogio.eventoLocal();
+            contas.put(id, conta);
+            estado.salvar();
+            registro.registrar("CRIAR_CONTA", ts, detalhes(
+                    "id", id, "nomeAluno", nome, "dono", auth.sujeito(), "saldoInicial", conta.getSaldo()));
+            return conta;
+        });
     }
 
     public Conta buscar(int id) {
@@ -77,33 +84,42 @@ public class ContaService {
 
     public Conta depositar(int id, BigDecimal valor, Autenticacao auth) {
         Conta conta = buscarDoUsuario(id, auth);
-        synchronized (conta) {
+        estado.comTrava(() -> {
             int[] ts = relogio.eventoLocal();
             conta.creditar(valor);
+            estado.salvar();
             registro.registrar("DEPOSITO", ts, detalhes(
                     "id", id, "valor", valor, "novoSaldo", conta.getSaldo()));
-        }
+        });
         return conta;
     }
 
     public Conta sacar(int id, BigDecimal valor, Autenticacao auth) {
         Conta conta = buscarDoUsuario(id, auth);
-        synchronized (conta) {
+        estado.comTrava(() -> {
             if (!conta.temSaldo(valor)) {
-                throw ApiException.requisicaoInvalida("Saldo insuficiente.");
+                throw saldoInsuficiente(conta);
             }
             int[] ts = relogio.eventoLocal();
             conta.debitar(valor);
+            estado.salvar();
             registro.registrar("SAQUE", ts, detalhes(
                     "id", id, "valor", valor, "novoSaldo", conta.getSaldo()));
-        }
+        });
         return conta;
     }
 
-    public ContaComVetor comVetor(Conta conta) {
-        synchronized (conta) {
-            return ContaComVetor.de(conta, relogio.valorAtual());
+    public static ApiException saldoInsuficiente(Conta conta) {
+        if (conta.getReservado().signum() > 0) {
+            return ApiException.naoProcessavel("Saldo insuficiente: R$ " + conta.getReservado()
+                    + " estao reservados por transferencias em andamento (disponivel: R$ "
+                    + conta.getDisponivel() + ").");
         }
+        return ApiException.naoProcessavel("Saldo insuficiente.");
+    }
+
+    public ContaComVetor comVetor(Conta conta) {
+        return estado.comTrava(() -> ContaComVetor.de(conta, relogio.valorAtual()));
     }
 
     public List<ContaComVetor> contasDoUsuarioComVetor(Autenticacao auth) {
@@ -129,11 +145,11 @@ public class ContaService {
 
     public ContaComVetor aplicarSincronizado(Conta conta, String tipo, BigDecimal valor, int[] vetorConhecido,
                                              String idOperacao) {
-        synchronized (conta) {
+        return estado.comTrava(() -> {
             verificarVetor(conta, vetorConhecido);
             boolean deposito = "DEPOSITO".equals(tipo);
             if (!deposito && !conta.temSaldo(valor)) {
-                throw ApiException.requisicaoInvalida("Saldo insuficiente.");
+                throw saldoInsuficiente(conta);
             }
             int[] ts = eventoLocalSeNadaMudou(conta, vetorConhecido);
             if (deposito) {
@@ -141,12 +157,13 @@ public class ContaService {
             } else {
                 conta.debitar(valor);
             }
+            estado.salvar();
             registro.registrar("SINCRONIZACAO_OFFLINE", ts, detalhes(
                     "id", conta.getId(), "tipo", tipo, "valor", valor, "idOperacao", idOperacao,
                     "vetorConhecido", Arrays.stream(vetorConhecido).boxed().toList(),
                     "novoSaldo", conta.getSaldo()));
             return ContaComVetor.de(conta, ts);
-        }
+        });
     }
 
     private void validarTamanho(int[] vetor) {

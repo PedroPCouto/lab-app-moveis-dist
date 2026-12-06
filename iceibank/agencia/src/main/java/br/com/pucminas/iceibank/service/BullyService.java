@@ -19,6 +19,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import br.com.pucminas.iceibank.config.AgenciaConfig;
+import br.com.pucminas.iceibank.config.Agencias;
 import br.com.pucminas.iceibank.config.BullyProperties;
 import br.com.pucminas.iceibank.dto.LiderResponse;
 import br.com.pucminas.iceibank.dto.MensagemCoordenador;
@@ -187,7 +188,7 @@ public class BullyService {
     }
 
     private String url(int id) {
-        return "http://" + propriedades.hostAgencias() + ":" + AgenciaConfig.portaDaAgencia(offset, id);
+        return Agencias.url(propriedades.hostAgencias(), offset, id);
     }
 
     @PreDestroy

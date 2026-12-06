@@ -157,11 +157,12 @@
 
     Modelo.transferir(origem, destino, valor)
       .then(function (resultado) {
-        var rotulo = resultado.escopo === 'LOCAL'
+        var rotulo = (resultado.escopo === 'LOCAL'
           ? 'TRANSFERENCIA LOCAL (mesma agencia ' + resultado.agenciaDestino + ')'
           : 'TRANSFERENCIA ENTRE AGENCIAS (agencia ' + Modelo.estado.idAgencia
-            + ' -> agencia ' + resultado.agenciaDestino + ') publicada no RabbitMQ:'
-            + ' o credito e aplicado de forma assincrona pela agencia de destino';
+            + ' -> agencia ' + resultado.agenciaDestino + ')')
+          + ' confirmada por 2PC, coordenada pela agencia ' + resultado.coordenador
+          + ' (txId ' + resultado.txId + ')';
         Visao.mostrarMensagem('ok', rotulo + '\n'
           + Visao.moeda(resultado.valor) + ' da conta ' + resultado.idOrigem
           + ' para a conta ' + resultado.idDestino + '.\n'

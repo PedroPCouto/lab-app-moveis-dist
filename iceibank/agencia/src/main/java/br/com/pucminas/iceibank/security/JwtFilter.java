@@ -24,8 +24,8 @@ import jakarta.servlet.http.HttpServletResponse;
 public class JwtFilter extends OncePerRequestFilter {
     private static final String PREFIXO = "Bearer ";
 
-    private static final List<String> ROTAS_PUBLICAS = List.of("/auth/login", "/status", "/error",
-            "/bully/eleicao", "/bully/coordenador", "/bully/lider");
+    private static final List<String> ROTAS_PUBLICAS = List.of("/auth/login", "/status", "/saude", "/error",
+            "/bully/lider");
 
     private final JwtService jwtService;
     private final ObjectMapper mapper;
@@ -41,7 +41,7 @@ public class JwtFilter extends OncePerRequestFilter {
             return true;
         }
         String caminho = request.getRequestURI();
-        return ROTAS_PUBLICAS.stream().anyMatch(caminho::equals);
+        return ROTAS_PUBLICAS.stream().anyMatch(caminho::equals) || TokenInternoFilter.ehRotaInterna(caminho);
     }
 
     @Override

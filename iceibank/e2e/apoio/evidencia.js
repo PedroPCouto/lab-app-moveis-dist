@@ -2,7 +2,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const PASTA_EVIDENCIAS = path.resolve(__dirname, '..', '..', 'evidencias', 'sprint3');
+const PASTA_EVIDENCIAS = process.env.PASTA_EVIDENCIAS || path.resolve(__dirname, '..', '..', 'evidencias', 'sprint3');
 
 function powershell(comandos, env = {}) {
   const partes = ['[Console]::OutputEncoding = [System.Text.Encoding]::UTF8', "$ProgressPreference = 'SilentlyContinue'"];

@@ -18,6 +18,7 @@ import br.com.pucminas.iceibank.exception.ApiException;
 import br.com.pucminas.iceibank.model.Autenticacao;
 import br.com.pucminas.iceibank.model.TipoToken;
 import br.com.pucminas.iceibank.service.ContaService;
+import br.com.pucminas.iceibank.service.EstadoDuravel;
 import br.com.pucminas.iceibank.service.RegistroEventos;
 import br.com.pucminas.iceibank.service.RelogioVetorial;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,6 +28,7 @@ class ContaServiceTest {
     private static final Autenticacao BRUNO = new Autenticacao("bruno", "Bruno", TipoToken.CLIENTE);
 
     private ContaService contaService;
+    private Path pasta;
 
     @BeforeEach
     void preparar(@TempDir Path pastaTemporaria) throws IOException {
@@ -34,7 +36,9 @@ class ContaServiceTest {
                 new IceibankProperties.Jwt(IceibankProperties.SEGREDO_PADRAO, null), List.of());
         AgenciaConfig config = new AgenciaConfig(propriedades);
         RegistroEventos registro = new RegistroEventos("agencia-0", pastaTemporaria, JsonMapper.builder().build());
-        contaService = new ContaService(config, new RelogioVetorial(0, AgenciaConfig.NUMERO_AGENCIAS), registro);
+        contaService = new ContaService(config, new RelogioVetorial(0, AgenciaConfig.NUMERO_AGENCIAS), registro,
+                new EstadoDuravel(0, pastaTemporaria, JsonMapper.builder().build()));
+        this.pasta = pastaTemporaria;
     }
 
     @Test
@@ -79,6 +83,17 @@ class ContaServiceTest {
         assertThatThrownBy(() -> contaService.sacar(0, BigDecimal.ONE, BRUNO))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("nao pertence ao usuario autenticado");
+    }
+
+    @Test
+    void contasESaldosSobrevivemAoReinicioDaAgencia() {
+        contaService.criar(0, "Ana", BigDecimal.valueOf(100), ANA);
+        contaService.depositar(0, BigDecimal.valueOf(5), ANA);
+
+        var recarregado = new EstadoDuravel(0, pasta, JsonMapper.builder().build());
+
+        assertThat(recarregado.contas().get(0).getSaldo()).isEqualByComparingTo("105.00");
+        assertThat(recarregado.contas().get(0).getDono()).isEqualTo("ana");
     }
 
     @Test

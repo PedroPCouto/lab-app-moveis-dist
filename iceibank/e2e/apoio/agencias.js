@@ -65,7 +65,7 @@ async function garantirTodasFora() {
 
 function limparLogs() {
   fs.mkdirSync(DADOS, { recursive: true });
-  const antigos = fs.readdirSync(DADOS).filter((f) => f.endsWith('.jsonl') || f.endsWith('.out'));
+  const antigos = fs.readdirSync(DADOS).filter((f) => f.endsWith('.jsonl') || f.endsWith('.out') || f.endsWith('.json') || f.endsWith('.consumida'));
   if (antigos.length === 0) return;
   const copia = path.join(DADOS, 'anteriores-' + new Date().toISOString().replace(/[:.]/g, '-'));
   fs.mkdirSync(copia);
@@ -76,7 +76,7 @@ async function subir(id) {
   const saida = fs.openSync(path.join(DADOS, `agencia-${id}.out`), 'a');
   const filho = spawn(java(), ['-jar', JAR], {
     cwd: AGENCIA_DIR,
-    env: { ...process.env, AGENCIA_ID: String(id) },
+    env: { ...process.env, AGENCIA_ID: String(id), TOKEN_INTERNO: process.env.TOKEN_INTERNO || 'troque-este-segredo', DATA_DIR: DADOS },
     stdio: ['ignore', saida, saida],
     windowsHide: true,
   });

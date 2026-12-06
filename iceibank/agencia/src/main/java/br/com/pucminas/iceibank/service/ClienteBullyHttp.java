@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 import br.com.pucminas.iceibank.config.BullyProperties;
+import br.com.pucminas.iceibank.config.IceibankProperties;
+import br.com.pucminas.iceibank.security.TokenInternoFilter;
 import br.com.pucminas.iceibank.dto.LiderResponse;
 import br.com.pucminas.iceibank.dto.MensagemCoordenador;
 import br.com.pucminas.iceibank.dto.MensagemEleicao;
@@ -26,10 +28,12 @@ public class ClienteBullyHttp implements ClienteBully {
     private final HttpClient http;
     private final Duration timeout;
     private final ObjectMapper mapper;
+    private final String token;
 
-    public ClienteBullyHttp(BullyProperties propriedades, ObjectMapper mapper) {
+    public ClienteBullyHttp(BullyProperties propriedades, IceibankProperties iceibank, ObjectMapper mapper) {
         this.timeout = propriedades.timeout();
         this.mapper = mapper;
+        this.token = iceibank.tokenInterno();
         this.http = HttpClient.newBuilder()
                 .connectTimeout(timeout)
                 .version(HttpClient.Version.HTTP_1_1)
@@ -71,6 +75,7 @@ public class ClienteBullyHttp implements ClienteBully {
         HttpRequest requisicao = HttpRequest.newBuilder(URI.create(url))
                 .timeout(timeout)
                 .header("Content-Type", "application/json")
+                .header(TokenInternoFilter.CABECALHO, token)
                 .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(corpo)))
                 .build();
         try {

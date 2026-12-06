@@ -21,11 +21,18 @@ public class IceibankApplication {
 			System.exit(1);
 		}
 
+		String tokenInterno = System.getenv("TOKEN_INTERNO");
+		if (tokenInterno == null || tokenInterno.isBlank()) {
+			System.err.println("Defina a variavel de ambiente TOKEN_INTERNO (segredo compartilhado entre as "
+					+ "agencias para as rotas internas do Bully e do 2PC) antes de iniciar a agencia.");
+			System.exit(1);
+		}
+
 		String urlRabbit = System.getenv("RABBITMQ_URL");
 		if (urlRabbit == null || urlRabbit.isBlank()) {
-			System.err.println("Defina a variavel de ambiente RABBITMQ_URL com a URL AMQP da sua instancia "
-					+ "CloudAMQP (amqps://usuario:senha@host/vhost) antes de iniciar a agencia.");
-			System.exit(1);
+			System.err.println("RABBITMQ_URL nao definida: a agencia sobe sem broker (amqp://localhost). "
+					+ "Transferencias usam o 2PC e nao dependem do RabbitMQ; so o reprocessamento de "
+					+ "mensagens mortas do Sprint 2 fica indisponivel.");
 		}
 
 		SpringApplication aplicacao = new SpringApplication(IceibankApplication.class);

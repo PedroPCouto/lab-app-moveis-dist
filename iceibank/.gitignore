@@ -61,3 +61,6 @@ app_mobile/build/
 
 # Credenciais locais (RabbitMQ/CloudAMQP) - modelo versionado em .env.exemplo
 .env.local
+
+.env
+serverless/build/

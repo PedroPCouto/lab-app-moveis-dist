@@ -81,7 +81,7 @@ function RabbitUrl {
 
 function LimparLogs {
   New-Item -ItemType Directory -Force -Path $DADOS | Out-Null
-  $antigos = Get-ChildItem $DADOS -File | Where-Object { $_.Extension -in '.jsonl', '.out', '.err' }
+  $antigos = Get-ChildItem $DADOS -File | Where-Object { $_.Extension -in '.jsonl', '.out', '.err', '.json', '.consumida' }
   if (-not $antigos) { return }
   $copia = Join-Path $DADOS ('anteriores-' + (Get-Date -Format 'yyyy-MM-ddTHH-mm-ss'))
   New-Item -ItemType Directory -Path $copia | Out-Null
@@ -93,6 +93,8 @@ function SubirProcesso([int]$id) {
   New-Item -ItemType Directory -Force -Path $DADOS | Out-Null
   $env:AGENCIA_ID = "$id"
   $env:RABBITMQ_URL = RabbitUrl
+  if (-not $env:TOKEN_INTERNO) { $env:TOKEN_INTERNO = 'troque-este-segredo' }
+  $env:DATA_DIR = $DADOS
   $saida = Join-Path $DADOS "agencia-$id.out"
   $erros = Join-Path $DADOS "agencia-$id.err"
   $linha = "/c `"`"$(Java)`" -jar `"$JAR`" >> `"$saida`" 2>> `"$erros`"`""

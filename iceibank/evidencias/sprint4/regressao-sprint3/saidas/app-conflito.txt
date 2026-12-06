@@ -1,0 +1,18 @@
+PS> Get-Date
+
+domingo, 6 de dezembro de 2026 01:01:53
+PS> Invoke-RestMethod -Method Post http://localhost:4000/contas/30/depositar -ContentType 'application/json' -Body '{"valor":50}' -Headers @{Authorization="Bearer $env:TOKEN_ANA"} | Select-Object id, saldo, @{n='vetorAtual';e={$_.vetorAtual -join ','}} | Format-Table -AutoSize
+
+id  saldo vetorAtual
+--  ----- ----------
+30 275,50 33,17,35
+
+# app reconecta -> 409 (vetor mudou) -> nada aplicado
+PS> Get-Date
+
+domingo, 6 de dezembro de 2026 01:01:54
+PS> Invoke-RestMethod http://localhost:4000/contas/30 -Headers @{Authorization="Bearer $env:TOKEN_ANA"} | Select-Object id, saldo, @{n='vetorAtual';e={$_.vetorAtual -join ','}} | Format-Table -AutoSize
+
+id  saldo vetorAtual
+--  ----- ----------
+30 275,50 33,17,35

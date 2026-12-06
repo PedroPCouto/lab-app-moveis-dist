@@ -20,12 +20,27 @@ logging:
 iceibank:
   offset: ${OFFSET:0}
   agencia-id: ${AGENCIA_ID:0}
+  pasta-dados: ${DATA_DIR:data}
+  token-interno: ${TOKEN_INTERNO:}
+  falha2pc: ${FALHA_2PC:}
+
+  tpc:
+    timeout-voto: ${TPC_TIMEOUT_VOTO_MS:2000}ms
+    intervalo-reentrega: ${TPC_INTERVALO_REENTREGA_MS:3000}ms
+    intervalo-resolucao: ${TPC_INTERVALO_RESOLUCAO_MS:3000}ms
+    timeout-coordenar: ${TPC_TIMEOUT_COORDENAR_MS:15000}ms
+
+  nuvem:
+    sns-topic-arn: ${SNS_TOPIC_ARN:}
+    endpoint: ${AWS_ENDPOINT_URL:}
+    regiao: ${AWS_REGION:us-east-1}
+    timeout: 2s
 
   bully:
     habilitado: ${BULLY_HABILITADO:true}
     intervalo-heartbeat: ${BULLY_HEARTBEAT_MS:3000}ms
     timeout: ${BULLY_TIMEOUT_MS:1000}ms
-    host-agencias: ${AGENCIAS_HOST:localhost}
+    host-agencias: ${AGENCIAS_HOSTS:${AGENCIAS_HOST:localhost}}
 
   jwt:
     segredo: ${JWT_SEGREDO:iceibank-sprint1-chave-de-laboratorio-nao-use-em-producao}

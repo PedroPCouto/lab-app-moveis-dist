@@ -20,7 +20,8 @@ import com.jayway.jsonpath.JsonPath;
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "iceibank.agencia-id=0",
-        "iceibank.pasta-dados=${java.io.tmpdir}/iceibank-testes",
+        "iceibank.pasta-dados=${java.io.tmpdir}/iceibank-testes-${random.uuid}",
+        "iceibank.token-interno=segredo-de-teste",
         "spring.rabbitmq.listener.simple.auto-startup=false",
         "iceibank.bully.habilitado=false"
 })
@@ -150,6 +151,61 @@ class ApiIntegracaoTest {
                 .andExpect(jsonPath("$.vetorConhecido").isArray())
                 .andExpect(jsonPath("$.vetorAtual").isArray())
                 .andExpect(jsonPath("$.contaAtual.saldo").value(150.00));
+    }
+
+    @Test
+    void rotasInternasExigemOTokenInterno() throws Exception {
+        mockMvc.perform(get("/2pc/transacoes"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.erro").value("Token interno ausente ou invalido."));
+        mockMvc.perform(get("/2pc/transacoes").header("x-token-interno", "errado"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/bully/eleicao").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"origemId\":0,\"vetorEnvio\":[1,0,0]}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/2pc/transacoes").header("x-token-interno", "segredo-de-teste"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.coordenacoes").isArray())
+                .andExpect(jsonPath("$.participacoes").isArray());
+    }
+
+    @Test
+    void tokenInternoNaoSubstituiOJwtNasRotasDeCliente() throws Exception {
+        mockMvc.perform(get("/contas/0").header("x-token-interno", "segredo-de-teste"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void saudeEPublicaParaOHealthcheck() throws Exception {
+        mockMvc.perform(get("/saude"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(jsonPath("$.agencia").value(0));
+    }
+
+    @Test
+    void contaMostraReservadoEDisponivel() throws Exception {
+        String bearer = "Bearer " + autenticar("ana", "ana123");
+        mockMvc.perform(post("/contas").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":15,\"nomeAluno\":\"Ana\",\"saldoInicial\":80}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reservado").value(0.0))
+                .andExpect(jsonPath("$.disponivel").value(80.0));
+    }
+
+    @Test
+    void transferenciaSemLiderDa503() throws Exception {
+        String bearer = "Bearer " + autenticar("ana", "ana123");
+        mockMvc.perform(post("/contas").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":18,\"nomeAluno\":\"Ana\",\"saldoInicial\":80}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/transferencias").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idOrigem\":18,\"idDestino\":1,\"valor\":10}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.erro").value(org.hamcrest.Matchers.containsString("Sem lider")));
     }
 
     @Test

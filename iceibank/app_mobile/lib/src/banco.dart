@@ -200,9 +200,9 @@ class Banco extends ChangeNotifier {
       final r = await _comSessao(() => api.transferir(origem, destino, centavos));
       await _guardar(await _comSessao(() => api.conta(origem)));
       if (contas.any((c) => c.id == destino)) unawaited(recarregarContas());
-      return r['escopo'] == 'LOCAL'
-          ? 'Transferencia de ${reais(centavos)} concluida (mesma agencia).'
-          : 'Transferencia de ${reais(centavos)} publicada para a agencia ${r['agenciaDestino']} (entrega assincrona).';
+      final onde = r['escopo'] == 'LOCAL' ? 'mesma agencia' : 'para a agencia ${r['agenciaDestino']}';
+      return 'Transferencia de ${reais(centavos)} concluida ($onde), confirmada por 2PC '
+          'pela agencia ${r['coordenador']}.';
     },
   );
 

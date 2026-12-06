@@ -61,7 +61,7 @@ test.describe.serial('Sprint 3 - app Flutter', () => {
     const posTransferencia = await page.screenshot();
 
     await app.operar(page, 33, 'Sacar', { valor: '1000' });
-    await app.esperarNaTela(page, /Erro 400: Saldo insuficiente/);
+    await app.esperarNaTela(page, /Erro 422: Saldo insuficiente/);
     const erro = await page.screenshot();
 
     await compor(browser, {

@@ -34,6 +34,14 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.FORBIDDEN, mensagem);
     }
 
+    public static ApiException naoProcessavel(String mensagem) {
+        return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, mensagem);
+    }
+
+    public static ApiException indisponivel(String mensagem) {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, mensagem);
+    }
+
     public static ApiException mensageriaIndisponivel(String mensagem) {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, mensagem);
     }

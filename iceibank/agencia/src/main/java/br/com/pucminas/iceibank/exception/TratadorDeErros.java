@@ -25,6 +25,17 @@ public class TratadorDeErros {
         return ResponseEntity.status(e.getStatus()).body(Map.of("erro", e.getMessage()));
     }
 
+    @ExceptionHandler(TransferenciaAbortadaException.class)
+    public ResponseEntity<Map<String, Object>> tratarAbortada(TransferenciaAbortadaException e) {
+        Map<String, Object> corpo = new LinkedHashMap<>();
+        corpo.put("erro", e.getMessage());
+        corpo.put("txId", e.getResultado().txId());
+        corpo.put("resultado", e.getResultado().resultado());
+        corpo.put("coordenador", e.getResultado().coordenador());
+        corpo.put("motivos", e.getResultado().motivos());
+        return ResponseEntity.status(e.getStatus()).body(corpo);
+    }
+
     @ExceptionHandler(ConflitoSincronizacaoException.class)
     public ResponseEntity<Map<String, Object>> tratarConflitoSincronizacao(ConflitoSincronizacaoException e) {
         Map<String, Object> corpo = new LinkedHashMap<>();

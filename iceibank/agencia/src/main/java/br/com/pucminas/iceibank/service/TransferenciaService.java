@@ -1,41 +1,48 @@
 package br.com.pucminas.iceibank.service;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.amqp.AmqpException;
 import org.springframework.stereotype.Service;
 
 import br.com.pucminas.iceibank.config.AgenciaConfig;
+import br.com.pucminas.iceibank.config.IceibankProperties;
 import br.com.pucminas.iceibank.config.MensageriaConfig;
 import br.com.pucminas.iceibank.dto.MensagemCredito;
+import br.com.pucminas.iceibank.dto.Tpc;
 import br.com.pucminas.iceibank.dto.TransferenciaResponse;
 import br.com.pucminas.iceibank.exception.ApiException;
+import br.com.pucminas.iceibank.exception.TransferenciaAbortadaException;
 import br.com.pucminas.iceibank.model.Autenticacao;
 import br.com.pucminas.iceibank.model.Conta;
 
 @Service
 public class TransferenciaService {
-    private static final Logger log = LoggerFactory.getLogger(TransferenciaService.class);
-
     private final ContaService contaService;
     private final AgenciaConfig config;
     private final RelogioVetorial relogio;
     private final RegistroEventos registro;
     private final Mensageria mensageria;
+    private final BullyService bully;
+    private final Coordenador coordenador;
+    private final ClienteInterno cliente;
+    private final Duration timeoutCoordenar;
 
     public TransferenciaService(ContaService contaService, AgenciaConfig config, RelogioVetorial relogio,
-                                RegistroEventos registro, Mensageria mensageria) {
+                                RegistroEventos registro, Mensageria mensageria, BullyService bully,
+                                Coordenador coordenador, ClienteInterno cliente, IceibankProperties propriedades) {
         this.contaService = contaService;
         this.config = config;
         this.relogio = relogio;
         this.registro = registro;
         this.mensageria = mensageria;
+        this.bully = bully;
+        this.coordenador = coordenador;
+        this.cliente = cliente;
+        this.timeoutCoordenar = propriedades.tpc().timeoutCoordenar();
     }
 
     public TransferenciaResponse transferir(int idOrigem, int idDestino, BigDecimal valor, Autenticacao auth) {
@@ -47,92 +54,77 @@ public class TransferenciaService {
         if (idOrigem == idDestino) {
             throw ApiException.requisicaoInvalida("Conta de origem e destino sao a mesma.");
         }
-
         Conta contaOrigem = contaService.buscarDoUsuario(idOrigem, auth);
+        if (vetorConhecido != null) {
+            aceitarOperacaoOffline(contaOrigem, idDestino, valor, vetorConhecido);
+        }
+
+        Integer lider = bully.liderOuNulo();
+        if (lider == null) {
+            throw ApiException.indisponivel("Sem lider eleito no momento. Nada foi aplicado; tente novamente.");
+        }
+
+        Tpc.Resultado resultado = lider == config.getIdAgencia()
+                ? coordenador.coordenar(idOrigem, idDestino, valor)
+                : pedirParaALider(lider, idOrigem, idDestino, valor);
+
+        if (!resultado.commit()) {
+            throw new TransferenciaAbortadaException(resultado);
+        }
 
         int agenciaDestino = AgenciaConfig.agenciaResponsavel(idDestino);
         boolean mesmaAgencia = agenciaDestino == config.getIdAgencia();
-
-        if (mesmaAgencia && !contaService.idsDasContas().contains(idDestino)) {
-            throw ApiException.naoEncontrado("Conta de destino nao encontrada.");
+        String mensagem = "Transferencia concluida por 2PC (coordenada pela agencia " + resultado.coordenador()
+                + (mesmaAgencia ? ", contas na mesma agencia)." : ", agencia " + config.getIdAgencia()
+                + " -> agencia " + agenciaDestino + ").");
+        if (!resultado.pendentesDeConfirmacao().isEmpty()) {
+            mensagem += " Decisao ainda sendo entregue as agencias " + resultado.pendentesDeConfirmacao() + ".";
         }
+        return new TransferenciaResponse(mensagem, mesmaAgencia ? "LOCAL" : "ENTRE_AGENCIAS",
+                idOrigem, idDestino, valor, contaOrigem.getSaldo(), agenciaDestino, relogio.valorAtual(),
+                resultado.txId(), resultado.txId(), resultado.resultado(), resultado.coordenador(),
+                resultado.pendentesDeConfirmacao());
+    }
 
-        String idTransferencia = UUID.randomUUID().toString();
-
-        synchronized (contaOrigem) {
-            if (vetorConhecido != null) {
-                contaService.verificarVetor(contaOrigem, vetorConhecido);
-            }
+    private void aceitarOperacaoOffline(Conta contaOrigem, int idDestino, BigDecimal valor, int[] vetorConhecido) {
+        contaService.estado().comTrava(() -> {
+            contaService.verificarVetor(contaOrigem, vetorConhecido);
             if (!contaOrigem.temSaldo(valor)) {
-                throw ApiException.requisicaoInvalida("Saldo insuficiente.");
+                throw ContaService.saldoInsuficiente(contaOrigem);
             }
-            int[] tsDebito = vetorConhecido == null
-                    ? relogio.eventoLocal()
-                    : contaService.eventoLocalSeNadaMudou(contaOrigem, vetorConhecido);
-            contaOrigem.debitar(valor);
-            var detalhes = ContaService.detalhes(
-                    "idTransferencia", idTransferencia, "idOrigem", idOrigem, "idDestino", idDestino,
-                    "valor", valor, "agenciaDestino", agenciaDestino, "novoSaldo", contaOrigem.getSaldo());
-            if (vetorConhecido != null) {
-                detalhes.put("sincronizacaoOffline", true);
-            }
-            registro.registrar("TRANSFERENCIA_DEBITO", tsDebito, detalhes);
-        }
-
-        return mesmaAgencia
-                ? creditarLocal(idTransferencia, idOrigem, idDestino, valor, contaOrigem)
-                : publicarCredito(idTransferencia, idOrigem, idDestino, valor, agenciaDestino, contaOrigem);
+            int[] ts = contaService.eventoLocalSeNadaMudou(contaOrigem, vetorConhecido);
+            registro.registrar("TRANSFERENCIA_OFFLINE_ACEITA", ts, ContaService.detalhes(
+                    "idOrigem", contaOrigem.getId(), "idDestino", idDestino, "valor", valor,
+                    "vetorConhecido", comoLista(vetorConhecido)));
+        });
     }
 
-    private TransferenciaResponse creditarLocal(String idTransferencia, int idOrigem, int idDestino,
-                                                BigDecimal valor, Conta contaOrigem) {
-        Conta contaDestino = contaService.buscar(idDestino);
-        int[] tsCredito;
-        synchronized (contaDestino) {
-            tsCredito = relogio.eventoLocal();
-            contaDestino.creditar(valor);
-            registro.registrar("TRANSFERENCIA_CREDITO", tsCredito, ContaService.detalhes(
-                    "idTransferencia", idTransferencia, "idOrigem", idOrigem, "idDestino", idDestino,
-                    "valor", valor, "novoSaldo", contaDestino.getSaldo()));
-        }
-        return new TransferenciaResponse("Transferencia concluida (mesma agencia).", "LOCAL",
-                idOrigem, idDestino, valor, contaOrigem.getSaldo(), config.getIdAgencia(), tsCredito,
-                idTransferencia);
-    }
-
-    private TransferenciaResponse publicarCredito(String idTransferencia, int idOrigem, int idDestino,
-                                                  BigDecimal valor, int agenciaDestino, Conta contaOrigem) {
-        String routingKey = MensageriaConfig.routingKeyCredito(agenciaDestino);
-        int[] vetorEnvio = relogio.aoEnviar();
-        MensagemCredito mensagem = new MensagemCredito(
-                idTransferencia, idOrigem, idDestino, valor, vetorEnvio, config.getIdAgencia());
-
+    private Tpc.Resultado pedirParaALider(int lider, int idOrigem, int idDestino, BigDecimal valor) {
+        ClienteInterno.Resposta<Tpc.Resultado> resposta;
         try {
-            mensageria.publicar(routingKey, mensagem, idTransferencia);
-        } catch (AmqpException erro) {
-            log.warn("Falha ao publicar credito da transferencia {}: {}", idTransferencia, erro.toString());
-            estornar(idTransferencia, contaOrigem, valor, erro);
-            throw ApiException.mensageriaIndisponivel(
-                    "Nao foi possivel publicar a transferencia no RabbitMQ. O debito foi estornado.");
+            resposta = cliente.coordenar(lider, new Tpc.PedidoCoordenar(idOrigem, idDestino, valor), timeoutCoordenar);
+        } catch (Exception erro) {
+            registro.registrar("2PC_COORDENADOR_INDISPONIVEL", relogio.eventoLocal(), ContaService.detalhes(
+                    "lider", lider, "idOrigem", idOrigem, "idDestino", idDestino, "valor", valor,
+                    "erro", erro.toString()));
+            throw ApiException.indisponivel("Coordenador (agencia " + lider + ") indisponivel. Se a transacao "
+                    + "chegou a ser decidida, o 2PC a conclui sozinho; consulte o saldo antes de tentar de novo.");
         }
-
-        registro.registrar("TRANSFERENCIA_ENVIADA", vetorEnvio, ContaService.detalhes(
-                "idTransferencia", idTransferencia, "idOrigem", idOrigem, "idDestino", idDestino,
-                "valor", valor, "agenciaDestino", agenciaDestino, "routingKey", routingKey));
-
-        return new TransferenciaResponse(
-                "Transferencia publicada para a agencia de destino (entrega assincrona).", "ENTRE_AGENCIAS",
-                idOrigem, idDestino, valor, contaOrigem.getSaldo(), agenciaDestino, vetorEnvio, idTransferencia);
+        if (resposta.corpo() == null) {
+            throw ApiException.indisponivel("A agencia " + lider + " recusou a coordenacao (HTTP "
+                    + resposta.status() + ": " + resposta.erro() + "). Tente novamente.");
+        }
+        return resposta.corpo();
     }
 
-    private void estornar(String idTransferencia, Conta contaOrigem, BigDecimal valor, Exception motivo) {
-        synchronized (contaOrigem) {
-            int[] ts = relogio.eventoLocal();
-            contaOrigem.creditar(valor);
-            registro.registrar("TRANSFERENCIA_ESTORNADA", ts, ContaService.detalhes(
-                    "idTransferencia", idTransferencia, "idOrigem", contaOrigem.getId(), "valor", valor,
-                    "novoSaldo", contaOrigem.getSaldo(), "motivo", String.valueOf(motivo.getMessage())));
+    public Tpc.Resultado coordenarAPedido(Tpc.PedidoCoordenar pedido) {
+        if (!Integer.valueOf(config.getIdAgencia()).equals(bully.liderOuNulo())) {
+            throw ApiException.conflito("Esta agencia nao e a lider.");
         }
+        if (pedido.valor() == null || pedido.valor().signum() <= 0 || pedido.idOrigem() == pedido.idDestino()) {
+            throw ApiException.requisicaoInvalida("Informe idOrigem e idDestino diferentes e valor maior que zero.");
+        }
+        return coordenador.coordenar(pedido.idOrigem(), pedido.idDestino(), pedido.valor());
     }
 
     public int reprocessarCreditosMortos() {
@@ -154,14 +146,15 @@ public class TransferenciaService {
         }
 
         Conta conta = encontrada.get();
-        synchronized (conta) {
+        contaService.estado().comTrava(() -> {
             int[] ts = relogio.aoReceber(mensagem.vetorEnvio());
             conta.creditar(mensagem.valor());
+            contaService.estado().salvar();
             registro.registrar("TRANSFERENCIA_CREDITO_REMOTO", ts, ContaService.detalhes(
                     "idTransferencia", mensagem.idTransferencia(), "idConta", mensagem.idConta(),
                     "valor", mensagem.valor(), "origemAgencia", mensagem.origemAgencia(),
                     "vetorRecebido", comoLista(mensagem.vetorEnvio()), "novoSaldo", conta.getSaldo()));
-        }
+        });
         return true;
     }
 

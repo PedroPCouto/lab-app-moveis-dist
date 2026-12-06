@@ -1,0 +1,8 @@
+target
+data
+.mvn
+mvnw
+mvnw.cmd
+HELP.md
+transacoes.mjs
+*.log

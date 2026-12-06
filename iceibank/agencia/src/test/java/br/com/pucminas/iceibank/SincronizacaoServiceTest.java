@@ -2,19 +2,15 @@ package br.com.pucminas.iceibank;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
-import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import br.com.pucminas.iceibank.config.AgenciaConfig;
-import br.com.pucminas.iceibank.config.IceibankProperties;
 import br.com.pucminas.iceibank.dto.SincronizacaoRequest;
 import br.com.pucminas.iceibank.dto.SincronizacaoResponse;
 import br.com.pucminas.iceibank.exception.ApiException;
@@ -22,13 +18,9 @@ import br.com.pucminas.iceibank.exception.ConflitoSincronizacaoException;
 import br.com.pucminas.iceibank.model.Autenticacao;
 import br.com.pucminas.iceibank.model.TipoToken;
 import br.com.pucminas.iceibank.service.ContaService;
-import br.com.pucminas.iceibank.service.Mensageria;
-import br.com.pucminas.iceibank.service.RegistroEventos;
 import br.com.pucminas.iceibank.service.RelogioVetorial;
 import br.com.pucminas.iceibank.service.RelogioVetorial.Relacao;
 import br.com.pucminas.iceibank.service.SincronizacaoService;
-import br.com.pucminas.iceibank.service.TransferenciaService;
-import tools.jackson.databind.json.JsonMapper;
 
 class SincronizacaoServiceTest {
     private static final Autenticacao ANA = new Autenticacao("ana", "Ana", TipoToken.CLIENTE);
@@ -39,14 +31,11 @@ class SincronizacaoServiceTest {
 
     @BeforeEach
     void preparar(@TempDir Path pasta) throws IOException {
-        var propriedades = new IceibankProperties(0, 0, pasta.toString(), null, List.of());
-        AgenciaConfig config = new AgenciaConfig(propriedades);
-        relogio = new RelogioVetorial(0, AgenciaConfig.NUMERO_AGENCIAS);
-        RegistroEventos registro = new RegistroEventos("agencia-0", pasta, JsonMapper.builder().build());
-        contaService = new ContaService(config, relogio, registro);
-        TransferenciaService transferencias = new TransferenciaService(
-                contaService, config, relogio, registro, mock(Mensageria.class));
-        sincronizacao = new SincronizacaoService(contaService, transferencias);
+        ClusterDeTeste cluster = new ClusterDeTeste(pasta);
+        cluster.lider = 0;
+        relogio = cluster.agencia(0).relogio;
+        contaService = cluster.agencia(0).contas;
+        sincronizacao = new SincronizacaoService(contaService, cluster.agencia(0).transferencias);
 
         contaService.criar(0, "Ana", BigDecimal.valueOf(100), ANA);
         contaService.criar(3, "Ana poupanca", BigDecimal.valueOf(10), ANA);
@@ -148,12 +137,12 @@ class SincronizacaoServiceTest {
     }
 
     @Test
-    void saqueSemSaldoComVetorCertoDa400ENaoMexeNoVetor() {
+    void saqueSemSaldoComVetorCertoDa422ENaoMexeNoVetor() {
         int[] conhecido = vetorLidoPeloApp(3);
 
         assertThatThrownBy(() -> sincronizacao.sincronizar(3, pendente("op-1", "SAQUE", 11, conhecido), ANA))
                 .isInstanceOfSatisfying(ApiException.class,
-                        erro -> assertThat(erro.getStatus().value()).isEqualTo(400));
+                        erro -> assertThat(erro.getStatus().value()).isEqualTo(422));
         assertThat(relogio.valorAtual()).containsExactly(conhecido);
     }
 
