@@ -1,8 +1,8 @@
 # Sprint 4 — estado atual, decisões e como continuar
 
 > Documento de passagem de bastão (sucessor do `SPRINT3-ESTADO.md`). Atualize a cada etapa.
-> **Última atualização: 06/12/2026 ~01:15 — backend 2PC implementado e testado; falta Docker,
-> LocalStack, evidências e RESPOSTAS.** Prazo da entrega: **domingo 06/12/2026, 23:59**.
+> **Última atualização: 06/12/2026 ~13:30 — Sprint 4 completo: Partes A–F em Docker + LocalStack, 15 prints e RESPOSTAS.**
+> Prazo da entrega: **domingo 06/12/2026, 23:59**.
 
 Roteiro (copiado do Canvas, módulo "Sprint 4"): [`docs/roteiro-sprint4/`](roteiro-sprint4/).
 Checklist e critérios em `sprint4-iceibank-adaptacao-checklist-avaliacao.md`.
@@ -12,27 +12,27 @@ Checklist e critérios em `sprint4-iceibank-adaptacao-checklist-avaliacao.md`.
 | Item | Situação | Onde |
 |---|---|---|
 | Estado em disco com escrita atômica (A) | feito e testado | `service/EstadoDuravel.java` (tmp + `FileChannel.force` + `ATOMIC_MOVE`) |
-| 3 agências em containers, volumes, restart | **escrito, não executado** (sem Docker na máquina) | `agencia/Dockerfile`, `docker-compose.yml` |
+| 3 agências em containers, volumes, restart | feito em Docker (healthy, restart on-failure, volumes) | `agencia/Dockerfile`, `docker-compose.yml`; `compose-up.png`, `persistencia-volume.png` |
 | Rotas internas com token; `/bully/lider` público | feito e testado (401 sem token) | `security/TokenInternoFilter.java` |
 | Participante: reserva, voto durável, idempotência (B) | feito e testado | `service/Participante.java` |
 | Coordenador: decisão durável, reentrega, aborto presumido (C) | feito e testado | `service/Coordenador.java` |
 | Transferência entre agências via 2PC | feito; testado com 3 processos reais | `service/TransferenciaService.java` |
-| 5 cenários de falha (D) | cobertos por testes automáticos (`DoisFasesTest`) e cenário 3 repetido com queda real de processo; **falta rodar no Docker e capturar prints** | `service/Falhas.java` |
+| 5 cenários de falha (D) | feito em Docker, com prints: `cenario1`, `falha-participante`, `falha-coordenador`, `cenario4`, `bloqueio` | `scripts/evidencias-sprint4.ps1` |
 | Bloqueio do 2PC | observado em execução real (cenário 3 com a líder fora) | logs `2PC_BLOQUEADA_AGUARDANDO_COORDENADOR` |
 | Script de transações (E) | feito | `agencia/transacoes.mjs` (Node) |
-| LocalStack + `gerar-comprovante` (F) | **escrito, não executado** | `serverless/gerar-comprovante`, `localstack/init.sh` |
-| Segunda Lambda + API Gateway (F) | **escrito, não executado** | `serverless/consultar-comprovante`, `init.sh` (API id fixo `iceibank`) |
-| Transferência com LocalStack parado | publicação SNS é assíncrona e com timeout de 2 s; **falta evidência** | `service/EventosNuvem.java` |
+| LocalStack + `gerar-comprovante` (F) | feito (SNS → SQS → Lambda → S3 + DynamoDB) | `comprovante-s3-dynamo.png`, `localstack-saude.png` |
+| Segunda Lambda + API Gateway (F) | feito (200/404/400) | `serverless/consultar-comprovante`, `api-comprovante.png` |
+| Transferência com LocalStack parado | feito | `nuvem-fora-do-ar.png` |
 | Segredos fora do Git | feito | `.env` no `.gitignore`; modelo `.env.example` |
 | Sem regressão | feito: 83 testes Java, 10 Dart, 8 Playwright do Sprint 3 | `evidencias/sprint4/regressao-sprint3/` |
 | Funcionalidade adicional | feito: `GET /saude` + healthcheck no compose; extras: timeouts do 2PC configuráveis (`TPC_*`) e DLQ na fila SQS | `controller/SaudeController.java` |
-| Prints em `evidencias/sprint4/` | **pendente** (depende do Docker) | |
-| RESPOSTAS.md (5.10, 6.6, 7.4, 8.7, 9.3, 10.7 + cenários D + adicional) | **pendente** | |
+| Prints em `evidencias/sprint4/` | feitos: os 13 do roteiro + cenario1, cenario4 e reteste-nuvem-* | `scripts/evidencias-sprint4.ps1 <parte> -Saida evidencias/sprint4/saidas/<parte>.txt` |
+| RESPOSTAS.md (5.10, 6.6, 7.4, 8.7, 9.3, 10.7 + cenários D + adicional) | feito (A–F, cenários, adicional, continuidade) | `RESPOSTAS.md`, seção Sprint 4 |
 
 ## Pendências que dependem do usuário
 
-1. **Instalar o Docker Desktop** (com WSL2) — `docker` não existe nesta máquina.
-2. **Conta no LocalStack + auth token** em `iceibank/.env` (`LOCALSTACK_AUTH_TOKEN=`), junto com
+1. ~~Instalar o Docker Desktop~~ — feito em 06/12 (Docker 29.10.1; a VM tem ~2 GB, por isso `JAVA_TOOL_OPTIONS=-Xmx256m` no compose).
+2. ~~Conta no LocalStack + auth token~~ — feito (token no `.env`, fora do Git).
    `TOKEN_INTERNO=` e `SNS_TOPIC_ARN=` (modelo em `.env.example`).
 3. Commits (nada commitado ainda neste sprint) e push.
 

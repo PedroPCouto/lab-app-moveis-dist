@@ -1,0 +1,35 @@
+=== Parte C - transferencia entre agencias pelo 2PC (pedido feito na agencia 0, que nao e a lider) ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:48:59
+>>> antes
+    conta 0 = 1025.00 (reservado 0.00, disponivel 1025.00)
+    conta 1 = 500.00 (reservado 0.00, disponivel 500.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+PS> Invoke-RestMethod -Method Post http://localhost:4000/transferencias -Headers $jwtAna -Body '{"idOrigem":0,"idDestino":1,"valor":100}'
+HTTP 200 {"mensagem":"Transferencia concluida por 2PC (coordenada pela agencia 2, agencia 0 -> agencia 1).","escopo":"ENTRE_AGENCIAS","idOrigem":0,
+        "idDestino":1,"valor":100,"saldoOrigem":925.00,"agenciaDestino":1,"timestampVetorial":[22,21,40],
+        "idTransferencia":"75f8cef6-fdf5-4fb6-b7e5-27a5a502b72b","txId":"75f8cef6-fdf5-4fb6-b7e5-27a5a502b72b","resultado":"COMMIT","coordenador":2,
+        "pendentesDeConfirmacao":[]}
+>>> depois
+    conta 0 = 925.00 (reservado 0.00, disponivel 925.00)
+    conta 1 = 600.00 (reservado 0.00, disponivel 600.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+
+PS> docker compose logs agencia-0 agencia-1 agencia-2 | Select-String '75f8cef6'
+agencia-2 | 12:49:06.493 [Vetor [13, 15, 31]] 2PC_INICIO {txId=75f8cef6, idOrigem=0, idDestino=1, valor=100, participantes=[0, 1]}
+agencia-2 | 12:49:06.497 [Vetor [13, 15, 33]] 2PC_PREPARAR_ENVIADO {txId=75f8cef6, para=1, tipo=CREDITO, idConta=1, valor=100}
+agencia-2 | 12:49:06.497 [Vetor [13, 15, 32]] 2PC_PREPARAR_ENVIADO {txId=75f8cef6, para=0, tipo=DEBITO, idConta=0, valor=100}
+agencia-1 | 12:49:06.508 [Vetor [13, 20, 33]] 2PC_VOTO_SIM {txId=75f8cef6, tipo=CREDITO, idConta=1, valor=100, reservado=0.00}
+agencia-0 | 12:49:06.511 [Vetor [18, 15, 32]] 2PC_VOTO_SIM {txId=75f8cef6, tipo=DEBITO, idConta=0, valor=100, reservado=100.00}
+agencia-2 | 12:49:06.513 [Vetor [19, 21, 37]] 2PC_VOTO_RECEBIDO {txId=75f8cef6, de=0, tipo=DEBITO, voto=SIM, motivo=null}
+agencia-2 | 12:49:06.513 [Vetor [13, 21, 35]] 2PC_VOTO_RECEBIDO {txId=75f8cef6, de=1, tipo=CREDITO, voto=SIM, motivo=null}
+agencia-2 | 12:49:06.516 [Vetor [19, 21, 38]] 2PC_DECISAO_COMMIT {txId=75f8cef6, votos=[SIM, SIM]}
+agencia-2 | 12:49:06.517 [Vetor [19, 21, 40]] 2PC_DECISAO_ENVIADA {txId=75f8cef6, para=0, decisao=COMMIT}
+agencia-2 | 12:49:06.517 [Vetor [19, 21, 39]] 2PC_DECISAO_ENVIADA {txId=75f8cef6, para=1, decisao=COMMIT}
+agencia-1 | 12:49:06.523 [Vetor [19, 23, 39]] 2PC_COMMIT_APLICADO {txId=75f8cef6, tipo=CREDITO, idConta=1, valor=100, novoSaldo=600.00,
+         reservado=0.00}
+agencia-0 | 12:49:06.523 [Vetor [21, 21, 40]] 2PC_COMMIT_APLICADO {txId=75f8cef6, tipo=DEBITO, idConta=0, valor=100, novoSaldo=925.00, reservado=0.00}
+agencia-2 | 12:49:06.533 [Vetor [22, 24, 43]] 2PC_CONCLUIDA {txId=75f8cef6, decisao=COMMIT}
+>>> Invariante respeitado: soma 1625.00 igual a de antes e nenhuma reserva presa.

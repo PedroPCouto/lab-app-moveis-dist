@@ -1,0 +1,47 @@
+=== Parte D - cenario 3: coordenador (lider 2) cai antes de decidir (coordenador-antes-de-decidir) ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:54:01
+>>> antes
+    conta 0 = 825.00 (reservado 0.00, disponivel 825.00)
+    conta 1 = 700.00 (reservado 0.00, disponivel 700.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+PS> $env:FALHA_2PC_2 = 'coordenador-antes-de-decidir'; docker compose up -d agencia-2
+ Container iceibank-agencia-2-1 Recreate 
+ Container iceibank-agencia-2-1 Recreated 
+ Container iceibank-agencia-2-1 Starting 
+ Container iceibank-agencia-2-1 Started 
+PS> Invoke-RestMethod -Method Post http://localhost:4000/transferencias -Headers $jwtAna -Body '{"idOrigem":0,"idDestino":1,"valor":100}'
+HTTP 503 {"erro":"Coordenador (agencia 2) indisponivel. Se a transacao chegou a ser decidida,
+         o 2PC a conclui sozinho; consulte o saldo antes de tentar de novo."}
+>>> logo apos a queda: participantes votaram SIM e estao em duvida
+    conta 0 = 825.00 (reservado 100.00, disponivel 725.00)
+    conta 1 = 700.00 (reservado 0.00, disponivel 700.00)
+    conta 2 = (agencia 2 fora do ar)
+    soma dos saldos = 1525.00   |   soma das reservas = 100.00
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:54:35
+PS> docker compose logs agencia-0 agencia-1 agencia-2 | Select-String 'FALHA INJETADA|0962567e'
+agencia-2 | 12:54:25.128 [Vetor [162, 171, 268]] 2PC_INICIO {txId=0962567e, idOrigem=0, idDestino=1, valor=100, participantes=[0, 1]}
+agencia-2 | 12:54:25.132 [Vetor [162, 171, 270]] 2PC_PREPARAR_ENVIADO {txId=0962567e, para=0, tipo=DEBITO, idConta=0, valor=100}
+agencia-2 | 12:54:25.132 [Vetor [162, 171, 269]] 2PC_PREPARAR_ENVIADO {txId=0962567e, para=1, tipo=CREDITO, idConta=1, valor=100}
+agencia-1 | 12:54:25.137 [Vetor [168, 183, 269]] 2PC_VOTO_SIM {txId=0962567e, tipo=CREDITO, idConta=1, valor=100, reservado=0.00}
+agencia-2 | 12:54:25.140 [Vetor [168, 184, 272]] 2PC_VOTO_RECEBIDO {txId=0962567e, de=1, tipo=CREDITO, voto=SIM, motivo=null}
+agencia-0 | 12:54:25.147 [Vetor [174, 179, 270]] 2PC_VOTO_SIM {txId=0962567e, tipo=DEBITO, idConta=0, valor=100, reservado=100.00}
+agencia-2 | 12:54:25.150 [Vetor [175, 184, 274]] 2PC_VOTO_RECEBIDO {txId=0962567e, de=0, tipo=DEBITO, voto=SIM, motivo=null}
+agencia-2 | [FALHA INJETADA] coordenador-antes-de-decidir: derrubando a agencia 2 agora
+agencia-1 | 12:54:25.465 [Vetor [168, 185, 269]] 2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {txId=0962567e, coordenador=2, erro=java.net.ConnectException}
+agencia-0 | 12:54:27.617 [Vetor [178, 190, 270]] 2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {txId=0962567e, coordenador=2, erro=java.net.ConnectException}
+agencia-2 | 12:54:28.511 [Vetor [175, 184, 275]] 2PC_ABORTO_PRESUMIDO {txId=0962567e, motivo=coordenador reiniciou sem decisao gravada}
+agencia-0 | 12:54:30.629 [Vetor [179, 190, 270]] 2PC_RESOLVIDA_POR_CONSULTA {txId=0962567e, coordenador=2, decisao=ABORT, observacao=null}
+agencia-0 | 12:54:30.630 [Vetor [180, 190, 270]] 2PC_ABORT_APLICADO {txId=0962567e, tipo=DEBITO, idConta=0, valor=100, novoSaldo=825.00,
+         reservado=0.00}
+agencia-1 | 12:54:31.472 [Vetor [168, 192, 269]] 2PC_RESOLVIDA_POR_CONSULTA {txId=0962567e, coordenador=2, decisao=ABORT, observacao=null}
+agencia-1 | 12:54:31.472 [Vetor [168, 193, 269]] 2PC_ABORT_APLICADO {txId=0962567e, tipo=CREDITO, idConta=1, valor=100, novoSaldo=700.00,
+         reservado=0.00}
+>>> depois (a lider voltou sozinha, recuperar() presumiu ABORT)
+    conta 0 = 825.00 (reservado 0.00, disponivel 825.00)
+    conta 1 = 700.00 (reservado 0.00, disponivel 700.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+>>> Invariante respeitado: soma 1625.00 igual a de antes e nenhuma reserva presa.

@@ -1,0 +1,40 @@
+=== Parte F - comprovantes gerados pela Lambda no S3 e indexados no DynamoDB ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:18:22
+PS> Invoke-RestMethod -Method Post http://localhost:4000/transferencias -Headers $jwtAna -Body '{"idOrigem":0,"idDestino":1,"valor":10}'
+HTTP 200 {"mensagem":"Transferencia concluida por 2PC (coordenada pela agencia 2, agencia 0 -> agencia 1).","escopo":"ENTRE_AGENCIAS","idOrigem":0,
+        "idDestino":1,"valor":10,"saldoOrigem":705.00,"agenciaDestino":1,"timestampVetorial":[283,293,409],
+        "idTransferencia":"ff092df2-a44c-4d4a-b487-d26794cc5c6d","txId":"ff092df2-a44c-4d4a-b487-d26794cc5c6d","resultado":"COMMIT","coordenador":2,
+        "pendentesDeConfirmacao":[]}
+PS> Invoke-RestMethod -Method Post http://localhost:4002/transferencias -Headers $jwtAna -Body '{"idOrigem":2,"idDestino":0,"valor":5000}'
+HTTP 422 {"erro":"Transferencia abortada (2PC): Saldo insuficiente.","txId":"ec32d26a-881e-4d21-9697-b85c1bdd6452","resultado":"ABORT","coordenador":2,
+        "motivos":["Saldo insuficiente."]}
+Aguardando SNS -> SQS -> Lambda (a primeira execucao da Lambda e mais lenta)...
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:18:27
+PS> docker compose logs agencia-0 agencia-1 agencia-2 | Select-String 'NUVEM_'
+agencia-2 | 13:18:23.010 [Vetor [283, 296, 414]] NUVEM_EVENTO_PUBLICADO {txId=ff092df2,
+         topico=arn:aws:sns:us-east-1:000000000000:iceibank-transferencias-concluidas}
+agencia-2 | 13:18:23.055 [Vetor [289, 296, 433]] NUVEM_EVENTO_PUBLICADO {txId=ec32d26a,
+         topico=arn:aws:sns:us-east-1:000000000000:iceibank-transferencias-concluidas}
+PS> docker compose exec -T localstack awslocal s3 ls s3://iceibank-comprovantes/comprovantes/
+2026-12-06 16:17:06        245 17bcced5-4402-4845-bfb2-0e1d78831387.json
+2026-12-06 16:17:06        250 9efd8158-aa43-4ee6-87da-6b12a864342e.json
+2026-12-06 16:18:25        250 ec32d26a-881e-4d21-9697-b85c1bdd6452.json
+2026-12-06 16:18:25        245 ff092df2-a44c-4d4a-b487-d26794cc5c6d.json
+PS> docker compose exec -T localstack awslocal s3 cp s3://iceibank-comprovantes/comprovantes/ff092df2-a44c-4d4a-b487-d26794cc5c6d.json -
+{"txId":"ff092df2-a44c-4d4a-b487-d26794cc5c6d","resultado":"COMMIT","idOrigem":0,"idDestino":1,"valor":10,"coordenador":2,
+        "decididaEm":"2026-12-06T16:18:22.996571300Z","emitidoEm":"2026-12-06T16:18:25.265Z","mensagem":"Transferencia concluida."}
+PS> docker compose exec -T localstack awslocal s3 cp s3://iceibank-comprovantes/comprovantes/ec32d26a-881e-4d21-9697-b85c1bdd6452.json -
+{"txId":"ec32d26a-881e-4d21-9697-b85c1bdd6452","resultado":"ABORT","idOrigem":2,"idDestino":0,"valor":5000,"coordenador":2,
+        "decididaEm":"2026-12-06T16:18:23.044124600Z","emitidoEm":"2026-12-06T16:18:25.286Z","mensagem":"Transferencia nao realizada."}
+PS> docker compose exec -T localstack awslocal dynamodb scan --table-name comprovantes --query "Items[].[txId.S,resultado.S,valor.N,idOrigem.N,
+        idDestino.N,emitidoEm.S]" --output table
+--------------------------------------------------------------------------------------------------
+|                                              Scan                                              |
++---------------------------------------+---------+-------+----+----+----------------------------+
+|  17bcced5-4402-4845-bfb2-0e1d78831387 |  COMMIT |  10   |  0 |  1 |  2026-12-06T16:17:06.680Z  |
+|  9efd8158-aa43-4ee6-87da-6b12a864342e |  ABORT  |  5000 |  2 |  0 |  2026-12-06T16:17:06.680Z  |
+|  ec32d26a-881e-4d21-9697-b85c1bdd6452 |  ABORT  |  5000 |  2 |  0 |  2026-12-06T16:18:25.286Z  |
+|  ff092df2-a44c-4d4a-b487-d26794cc5c6d |  COMMIT |  10   |  0 |  1 |  2026-12-06T16:18:25.265Z  |
++---------------------------------------+---------+-------+----+----+----------------------------+

@@ -1,0 +1,37 @@
+=== Parte F - LocalStack no ar com os servicos usados ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:18:17
+PS> docker compose --profile nuvem ps localstack --format "table {{.Service}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"
+SERVICE      IMAGE                   STATUS                   PORTS
+localstack   localstack/localstack   Up 2 minutes (healthy)   0.0.0.0:4566->4566/tcp, [::]:4566->4566/tcp
+PS> Invoke-RestMethod http://localhost:4566/_localstack/health
+edition : pro   version : 2026.11.2
+  apigateway  : running
+  dynamodb    : running
+  iam         : running
+  lambda      : running
+  logs        : running
+  s3          : running
+  sns         : running
+  sqs         : running
+
+PS> docker compose exec -T localstack awslocal lambda list-functions --query "Functions[].[FunctionName,Runtime,State]" --output table
+-------------------------------------------------
+|                 ListFunctions                 |
++------------------------+--------------+-------+
+|  gerar-comprovante     |  nodejs22.x  |  None |
+|  consultar-comprovante |  nodejs22.x  |  None |
++------------------------+--------------+-------+
+PS> docker compose exec -T localstack awslocal lambda list-event-source-mappings --query "EventSourceMappings[].[FunctionArn,EventSourceArn,
+        State]" --output table
+------------------------------------------------------------------------------------------------------------------------------------
+|                                                      ListEventSourceMappings                                                     |
++-------------------------------------------------------------------+---------------------------------------------------+----------+
+|  arn:aws:lambda:us-east-1:000000000000:function:gerar-comprovante |  arn:aws:sqs:us-east-1:000000000000:comprovantes  |  Enabled |
++-------------------------------------------------------------------+---------------------------------------------------+----------+
+PS> docker compose exec -T localstack awslocal sns list-subscriptions --query "Subscriptions[].[TopicArn,Protocol,Endpoint]" --output table
+-------------------------------------------------------------------------------------------------------------------------------------
+|                                                         ListSubscriptions                                                         |
++------------------------------------------------------------------------+------+---------------------------------------------------+
+|  arn:aws:sns:us-east-1:000000000000:iceibank-transferencias-concluidas |  sqs |  arn:aws:sqs:us-east-1:000000000000:comprovantes  |
++------------------------------------------------------------------------+------+---------------------------------------------------+

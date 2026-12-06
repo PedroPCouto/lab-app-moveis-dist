@@ -1,0 +1,25 @@
+=== Parte F - consulta do comprovante pela API (API Gateway -> Lambda consultar-comprovante) ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:18:32
+--- comprovante de uma transferencia concluida (txId devolvido pela API das agencias) ---
+PS> Invoke-RestMethod http://localhost:4566/restapis/iceibank/dev/_user_request_/comprovantes/ff092df2-a44c-4d4a-b487-d26794cc5c6d
+HTTP 200 {"coordenador":2,"emitidoEm":"2026-12-06T16:18:25.265Z","idDestino":1,"idOrigem":0,"resultado":"COMMIT",
+        "txId":"ff092df2-a44c-4d4a-b487-d26794cc5c6d","valor":10,"mensagem":"Transferencia concluida.","decididaEm":"2026-12-06T16:18:22.996571300Z",
+        "comprovante":{"txId":"ff092df2-a44c-4d4a-b487-d26794cc5c6d","resultado":"COMMIT","idOrigem":0,"idDestino":1,"valor":10,"coordenador":2,
+        "decididaEm":"2026-12-06T16:18:22.996571300Z","emitidoEm":"2026-12-06T16:18:25.265Z","mensagem":"Transferencia concluida."}}
+
+--- comprovante de uma transferencia abortada ---
+PS> Invoke-RestMethod http://localhost:4566/restapis/iceibank/dev/_user_request_/comprovantes/ec32d26a-881e-4d21-9697-b85c1bdd6452
+HTTP 200 {"coordenador":2,"emitidoEm":"2026-12-06T16:18:25.286Z","idDestino":0,"idOrigem":2,"resultado":"ABORT",
+        "txId":"ec32d26a-881e-4d21-9697-b85c1bdd6452","valor":5000,"mensagem":"Transferencia nao realizada.",
+        "decididaEm":"2026-12-06T16:18:23.044124600Z","comprovante":{"txId":"ec32d26a-881e-4d21-9697-b85c1bdd6452","resultado":"ABORT","idOrigem":2,
+        "idDestino":0,"valor":5000,"coordenador":2,"decididaEm":"2026-12-06T16:18:23.044124600Z","emitidoEm":"2026-12-06T16:18:25.286Z",
+        "mensagem":"Transferencia nao realizada."}}
+
+--- txId que nao existe ---
+PS> Invoke-RestMethod http://localhost:4566/restapis/iceibank/dev/_user_request_/comprovantes/00000000-0000-4000-8000-000000000000
+HTTP 404 {"erro":"Comprovante nao encontrado.","txId":"00000000-0000-4000-8000-000000000000"}
+
+--- txId mal formado ---
+PS> Invoke-RestMethod http://localhost:4566/restapis/iceibank/dev/_user_request_/comprovantes/nao-e-um-txid!
+HTTP 400 {"erro":"Informe um txId valido na rota /comprovantes/{txId}."}

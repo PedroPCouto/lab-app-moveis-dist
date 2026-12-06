@@ -1,0 +1,46 @@
+=== Parte F - a nuvem nao esta no caminho critico: transferencia com o LocalStack parado ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:21:01
+PS> docker compose stop localstack
+ Container iceibank-localstack-1 Stopping 
+ Container iceibank-localstack-1 Stopped 
+PS> Invoke-RestMethod http://localhost:4566/_localstack/health
+Invoke-RestMethod : Impossivel conectar-se ao servidor remoto (LocalStack parado)
+>>> antes
+    conta 0 = 685.00 (reservado 0.00, disponivel 685.00)
+    conta 1 = 840.00 (reservado 0.00, disponivel 840.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+PS> Invoke-RestMethod -Method Post http://localhost:4000/transferencias -Headers $jwtAna -Body '{"idOrigem":0,"idDestino":1,"valor":20}'
+HTTP 200 {"mensagem":"Transferencia concluida por 2PC (coordenada pela agencia 2, agencia 0 -> agencia 1).","escopo":"ENTRE_AGENCIAS","idOrigem":0,
+        "idDestino":1,"valor":20,"saldoOrigem":665.00,"agenciaDestino":1,"timestampVetorial":[338,343,515],
+        "idTransferencia":"27f66130-f81e-4d11-8d2f-35a42f69b0d7","txId":"27f66130-f81e-4d11-8d2f-35a42f69b0d7","resultado":"COMMIT","coordenador":2,
+        "pendentesDeConfirmacao":[]}
+>>> depois
+    conta 0 = 665.00 (reservado 0.00, disponivel 665.00)
+    conta 1 = 860.00 (reservado 0.00, disponivel 860.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+>>> Invariante respeitado: soma 1625.00 igual a de antes e nenhuma reserva presa.
+PS> docker compose logs agencia-0 agencia-1 agencia-2 | Select-String '(DECISAO_COMMIT|CONCLUIDA|NUVEM_).*27f66130'
+agencia-2 | 13:21:16.246 [Vetor [335, 343, 513]] 2PC_DECISAO_COMMIT {txId=27f66130, votos=[SIM, SIM]}
+agencia-2 | 13:21:16.255 [Vetor [338, 346, 518]] 2PC_CONCLUIDA {txId=27f66130, decisao=COMMIT}
+agencia-2 | 13:21:20.426 [Vetor [338, 346, 519]] NUVEM_PUBLICACAO_FALHOU {txId=27f66130, erro=ApiCallTimeoutException}
+>>> A transferencia concluiu (200, COMMIT) com a nuvem fora do ar; so o comprovante deixou de ser publicado.
+
+PS> docker compose --profile nuvem start localstack
+ Container iceibank-localstack-1 Starting 
+ Container iceibank-localstack-1 Started 
+PS> docker compose exec localstack sh /scripts/init.sh    # o LocalStack nao guarda estado entre reinicios
+Criando topico SNS, fila SQS (com fila de mensagens mortas) e a inscricao entre eles...
+Criando bucket S3 e tabela DynamoDB...
+Criando o papel (IAM) e as funcoes Lambda...
+Ligando a fila a gerar-comprovante...
+Expondo consultar-comprovante no API Gateway (GET /comprovantes/{txId})...
+Pronto. Consulta: http://localhost:4566/restapis/iceibank/dev/_user_request_/comprovantes/<txId>
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:21:52
+PS> docker compose exec -T localstack awslocal s3 ls s3://iceibank-comprovantes/comprovantes/
+PS> Invoke-RestMethod http://localhost:4566/restapis/iceibank/dev/_user_request_/comprovantes/27f66130-f81e-4d11-8d2f-35a42f69b0d7
+HTTP 404 {"erro":"Comprovante nao encontrado.","txId":"27f66130-f81e-4d11-8d2f-35a42f69b0d7"}
+>>> O comprovante de 27f66130 nunca sera gerado: o evento nao foi publicado e a recuperacao do 2PC nao republica.

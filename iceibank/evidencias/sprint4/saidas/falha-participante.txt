@@ -1,0 +1,49 @@
+=== Parte D - cenario 2: participante cai depois de votar SIM (participante-apos-votar), antes de responder ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:53:27
+>>> antes
+    conta 0 = 825.00 (reservado 0.00, disponivel 825.00)
+    conta 1 = 700.00 (reservado 0.00, disponivel 700.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+PS> $env:FALHA_2PC_0 = 'participante-apos-votar'; docker compose up -d agencia-0
+ Container iceibank-agencia-0-1 Recreate 
+ Container iceibank-agencia-0-1 Recreated 
+ Container iceibank-agencia-0-1 Starting 
+ Container iceibank-agencia-0-1 Started 
+A agencia 0 guarda a conta de destino. Pedido feito na agencia 1 (origem): conta 1 -> conta 0, R$ 80
+PS> Invoke-RestMethod -Method Post http://localhost:4001/transferencias -Headers $jwtAna -Body '{"idOrigem":1,"idDestino":0,"valor":80}'
+HTTP 422 {"erro":"Transferencia abortada (2PC): Agencia 0 nao respondeu a tempo.","txId":"3afa559c-8f4f-433a-98d5-62dbe5dcebae","resultado":"ABORT",
+        "coordenador":2,"motivos":["Agencia 0 nao respondeu a tempo."]}
+PS> docker compose ps agencia-0 --format "table {{.Service}}\t{{.Status}}"
+SERVICE     STATUS
+agencia-0   Up 3 seconds (health: starting)
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:53:53
+PS> docker compose logs agencia-0 agencia-1 agencia-2 | Select-String 'FALHA INJETADA|txId da transferencia'
+agencia-2 | 12:53:42.756 [Vetor [146, 153, 229]] 2PC_INICIO {txId=3afa559c, idOrigem=1, idDestino=0, valor=80, participantes=[1, 0]}
+agencia-2 | 12:53:42.757 [Vetor [146, 153, 230]] 2PC_PREPARAR_ENVIADO {txId=3afa559c, para=0, tipo=CREDITO, idConta=0, valor=80}
+agencia-2 | 12:53:42.757 [Vetor [146, 153, 231]] 2PC_PREPARAR_ENVIADO {txId=3afa559c, para=1, tipo=DEBITO, idConta=1, valor=80}
+agencia-1 | 12:53:42.762 [Vetor [146, 158, 231]] 2PC_VOTO_SIM {txId=3afa559c, tipo=DEBITO, idConta=1, valor=80, reservado=80.00}
+agencia-2 | 12:53:42.765 [Vetor [146, 159, 233]] 2PC_VOTO_RECEBIDO {txId=3afa559c, de=1, tipo=DEBITO, voto=SIM, motivo=null}
+agencia-0 | 12:53:42.772 [Vetor [150, 153, 230]] 2PC_VOTO_SIM {txId=3afa559c, tipo=CREDITO, idConta=0, valor=80, reservado=0.00}
+agencia-0 | [FALHA INJETADA] participante-apos-votar: derrubando a agencia 0 agora
+agencia-2 | 12:53:43.086 [Vetor [146, 159, 234]] 2PC_VOTO_TIMEOUT {txId=3afa559c, agencia=0,
+         erro=java.io.IOException: HTTP/1.1 header parser received no bytes}
+agencia-2 | 12:53:43.089 [Vetor [146, 159, 235]] 2PC_DECISAO_ABORT {txId=3afa559c, votos=[SIM, NAO]}
+agencia-2 | 12:53:43.090 [Vetor [146, 159, 236]] 2PC_DECISAO_ENVIADA {txId=3afa559c, para=1, decisao=ABORT}
+agencia-2 | 12:53:43.090 [Vetor [146, 159, 237]] 2PC_DECISAO_ENVIADA {txId=3afa559c, para=0, decisao=ABORT}
+agencia-1 | 12:53:43.093 [Vetor [146, 161, 236]] 2PC_ABORT_APLICADO {txId=3afa559c, tipo=DEBITO, idConta=1, valor=80, novoSaldo=700.00,
+         reservado=0.00}
+agencia-2 | 12:53:46.070 [Vetor [146, 162, 239]] 2PC_DECISAO_ENVIADA {txId=3afa559c, para=0, decisao=ABORT}
+agencia-2 | 12:53:47.314 [Vetor [146, 162, 240]] NUVEM_PUBLICACAO_FALHOU {txId=3afa559c, erro=ApiCallTimeoutException}
+agencia-2 | 12:53:49.073 [Vetor [146, 162, 241]] 2PC_DECISAO_ENVIADA {txId=3afa559c, para=0, decisao=ABORT}
+agencia-0 | 12:53:49.106 [Vetor [152, 162, 241]] 2PC_ABORT_APLICADO {txId=3afa559c, tipo=CREDITO, idConta=0, valor=80, novoSaldo=825.00,
+         reservado=0.00}
+agencia-2 | 12:53:49.123 [Vetor [153, 162, 243]] 2PC_CONCLUIDA {txId=3afa559c, decisao=ABORT}
+>>> depois (a agencia 0 voltou sozinha: restart on-failure)
+    conta 0 = 825.00 (reservado 0.00, disponivel 825.00)
+    conta 1 = 700.00 (reservado 0.00, disponivel 700.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+>>> Invariante respeitado: soma 1625.00 igual a de antes e nenhuma reserva presa.

@@ -1,0 +1,32 @@
+=== Parte A - o volume preserva o estado quando a agencia reinicia ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:48:50
+PS> Invoke-RestMethod -Method Post http://localhost:4000/contas -Headers $jwtAna -Body '{"nomeAluno":"Ana","id":0,"saldoInicial":1000}'
+HTTP 201 {"id":0,"nomeAluno":"Ana","dono":"ana","saldo":1000.00,"reservado":0.00,"disponivel":1000.00,"vetorAtual":[9,9,18]}
+PS> Invoke-RestMethod -Method Post http://localhost:4001/contas -Headers $jwtAna -Body '{"nomeAluno":"Ana","id":1,"saldoInicial":500}'
+HTTP 201 {"id":1,"nomeAluno":"Ana","dono":"ana","saldo":500.00,"reservado":0.00,"disponivel":500.00,"vetorAtual":[3,12,19]}
+PS> Invoke-RestMethod -Method Post http://localhost:4002/contas -Headers $jwtAna -Body '{"nomeAluno":"Ana","id":2,"saldoInicial":100}'
+HTTP 201 {"id":2,"nomeAluno":"Ana","dono":"ana","saldo":100.00,"reservado":0.00,"disponivel":100.00,"vetorAtual":[3,9,20]}
+PS> Invoke-RestMethod -Method Post http://localhost:4000/contas/0/depositar -Headers $jwtAna -Body '{"valor":25}'
+HTTP 200 {"id":0,"nomeAluno":"Ana","dono":"ana","saldo":1025.00,"reservado":0.00,"disponivel":1025.00,"vetorAtual":[10,9,18]}
+PS> Invoke-RestMethod http://localhost:4000/contas/0 -Headers $jwtAna
+HTTP 200 {"id":0,"nomeAluno":"Ana","dono":"ana","saldo":1025.00,"reservado":0.00,"disponivel":1025.00,"vetorAtual":[10,9,18]}
+
+PS> docker compose restart agencia-0
+ Container iceibank-agencia-0-1 Restarting 
+ Container iceibank-agencia-0-1 Started 
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:48:57
+PS> docker compose ps agencia-0 --format "table {{.Service}}\t{{.Status}}"
+SERVICE     STATUS
+agencia-0   Up 3 seconds (health: starting)
+PS> Invoke-RestMethod http://localhost:4000/contas/0 -Headers $jwtAna
+HTTP 200 {"id":0,"nomeAluno":"Ana","dono":"ana","saldo":1025.00,"reservado":0.00,"disponivel":1025.00,"vetorAtual":[10,9,18]}
+PS> docker compose exec -T agencia-0 ls -l /dados
+total 8
+-rw-r--r-- 1 root root  122 Dec  6 12:48 estado-agencia-0.json
+-rw-r--r-- 1 root root 1687 Dec  6 12:48 eventos-agencia-0.jsonl
+>>> O processo reiniciou, mas a conta 0 continua com o mesmo saldo: o estado esta no volume dados-0 (/dados).
+>>> O relogio vetorial tambem nao voltou a zero: ele e restaurado do log de eventos, que fica no mesmo volume.
+PS> (Invoke-RestMethod http://localhost:4000/2pc/transacoes -Headers $tokenInterno).vetor
+10,9,18

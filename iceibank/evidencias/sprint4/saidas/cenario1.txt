@@ -1,0 +1,37 @@
+=== Parte D - cenario 1: participante (agencia 1) fora do ar na fase 1 ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:49:09
+>>> antes
+    conta 0 = 925.00 (reservado 0.00, disponivel 925.00)
+    conta 1 = 600.00 (reservado 0.00, disponivel 600.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+PS> docker compose stop agencia-1
+ Container iceibank-agencia-1-1 Stopping 
+ Container iceibank-agencia-1-1 Stopped 
+PS> Invoke-RestMethod -Method Post http://localhost:4000/transferencias -Headers $jwtAna -Body '{"idOrigem":0,"idDestino":1,"valor":100}'
+HTTP 422 {"erro":"Transferencia abortada (2PC): Agencia 1 nao respondeu a tempo.","txId":"ef81b8e1-57f2-4831-bcb0-470d3d77c5c1","resultado":"ABORT",
+        "coordenador":2,"motivos":["Agencia 1 nao respondeu a tempo."]}
+
+PS> docker compose logs agencia-0 agencia-1 agencia-2 | Select-String 'txId da transferencia'
+agencia-2 | 12:49:11.471 [Vetor [33, 30, 79]] 2PC_PREPARAR_ENVIADO {txId=ef81b8e1, para=1, tipo=CREDITO, idConta=1, valor=100}
+agencia-2 | 12:49:11.471 [Vetor [33, 30, 78]] 2PC_INICIO {txId=ef81b8e1, idOrigem=0, idDestino=1, valor=100, participantes=[0, 1]}
+agencia-2 | 12:49:11.472 [Vetor [33, 30, 80]] 2PC_PREPARAR_ENVIADO {txId=ef81b8e1, para=0, tipo=DEBITO, idConta=0, valor=100}
+agencia-0 | 12:49:11.475 [Vetor [35, 30, 80]] 2PC_VOTO_SIM {txId=ef81b8e1, tipo=DEBITO, idConta=0, valor=100, reservado=100.00}
+agencia-2 | 12:49:11.476 [Vetor [36, 30, 82]] 2PC_VOTO_RECEBIDO {txId=ef81b8e1, de=0, tipo=DEBITO, voto=SIM, motivo=null}
+agencia-2 | 12:49:13.474 [Vetor [36, 30, 83]] 2PC_VOTO_TIMEOUT {txId=ef81b8e1, agencia=1,
+         erro=java.net.http.HttpConnectTimeoutException: HTTP connect timed out}
+agencia-2 | 12:49:13.476 [Vetor [36, 30, 84]] 2PC_DECISAO_ABORT {txId=ef81b8e1, votos=[SIM, NAO]}
+agencia-2 | 12:49:13.477 [Vetor [36, 30, 85]] 2PC_DECISAO_ENVIADA {txId=ef81b8e1, para=1, decisao=ABORT}
+agencia-2 | 12:49:13.477 [Vetor [36, 30, 86]] 2PC_DECISAO_ENVIADA {txId=ef81b8e1, para=0, decisao=ABORT}
+agencia-0 | 12:49:13.479 [Vetor [38, 30, 86]] 2PC_ABORT_APLICADO {txId=ef81b8e1, tipo=DEBITO, idConta=0, valor=100, novoSaldo=925.00, reservado=0.00}
+agencia-2 | 12:49:13.482 [Vetor [36, 30, 87]] NUVEM_PUBLICACAO_FALHOU {txId=ef81b8e1, erro=SdkClientException}
+PS> docker compose start agencia-1
+ Container iceibank-agencia-1-1 Starting 
+ Container iceibank-agencia-1-1 Started 
+>>> depois (agencia 1 de volta)
+    conta 0 = 925.00 (reservado 0.00, disponivel 925.00)
+    conta 1 = 600.00 (reservado 0.00, disponivel 600.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+>>> Invariante respeitado: soma 1625.00 igual a de antes e nenhuma reserva presa.

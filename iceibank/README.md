@@ -8,15 +8,49 @@ agência `N % 3`, e nenhuma agência sabe o saldo das contas das outras.
 |---|---|---|---|---|
 | 1 | U2 — Desenvolvimento Web | API REST / MVC | Relógio lógico de Lamport | concluído |
 | 2 | U3 — Comunicação indireta | Mensageria / Pub-Sub (RabbitMQ) | Relógio vetorial | concluído |
-| **3** | U4 — Desenvolvimento Móvel | App Flutter | Consenso (eleição de líder) + offline-first | **este** |
-| 4 | U5 — Computação em Nuvem | Containers | Transações distribuídas (2PC/Saga) | — |
+| 3 | U4 — Desenvolvimento Móvel | App Flutter | Consenso (eleição de líder) + offline-first | concluído |
+| **4** | U5 — Computação em Nuvem | Containers + LocalStack | Transações distribuídas (2PC) | **este** |
 
 Linguagem escolhida para os 4 sprints: **Java 25 + Spring Boot 4.1** (+ Spring AMQP no Sprint 2).
 App mobile (Sprint 3): **Flutter 3.50**, em [`app_mobile/`](app_mobile/README.md).
 
 > Continuando o projeto (pessoa ou IA)? Comece por [`AGENTS.md`](AGENTS.md) e
-> [`docs/SPRINT3-ESTADO.md`](docs/SPRINT3-ESTADO.md): estado atual, decisões e ambiente.
+> [`docs/SPRINT4-ESTADO.md`](docs/SPRINT4-ESTADO.md): estado atual, decisões e ambiente.
 As respostas às perguntas dos roteiros estão em [`RESPOSTAS.md`](RESPOSTAS.md).
+
+---
+
+## O que mudou no Sprint 4
+
+- **Transferência entre agências por Two-Phase Commit**, coordenada pela líder do Bully. A agência
+  da conta de origem confere o JWT e encaminha à líder (`POST /2pc/coordenar`); os participantes
+  reservam o valor na fase 1 e aplicam ou descartam na fase 2. Resposta: 200 (COMMIT), 422 (ABORT,
+  com `motivos`) ou 503 (sem líder / coordenador inacessível).
+- **Estado durável** (`agencia/data/estado-agencia-N.json`, em container `/dados`), com escrita
+  atômica; recuperação por aborto presumido e resolução de dúvida por consulta ao coordenador.
+- **Rotas internas** (`/2pc/*`, `/bully/eleicao`, `/bully/coordenador`) exigem o cabeçalho
+  `x-token-interno` = `TOKEN_INTERNO`; `/bully/lider` e `/saude` continuam públicas.
+- **Containers**: `docker-compose.yml` com as 3 agências (volumes, `restart: on-failure`,
+  healthcheck em `/saude`) e o LocalStack no profile `nuvem`.
+- **Nuvem local**: a decisão é publicada no SNS → SQS → Lambda `gerar-comprovante` (S3 +
+  DynamoDB); `GET /comprovantes/{txId}` via API Gateway → Lambda `consultar-comprovante`.
+- Saldo insuficiente passou a responder **422**.
+
+Como rodar (precisa de Docker e de um `.env` na raiz, modelo em `.env.example`):
+
+```powershell
+docker compose up -d --build
+node agencia\transacoes.mjs
+powershell -ExecutionPolicy Bypass -File serverless\empacotar.ps1
+docker compose --profile nuvem up -d
+docker compose exec localstack sh /scripts/init.sh
+```
+
+Cenários de falha e prints: `scripts\evidencias-sprint4.ps1 <parte> [-Saida evidencias\sprint4\saidas\<parte>.txt]`
+(partes: `compose-up`, `persistencia-volume`, `token-interno-401`, `2pc-commit`, `2pc-abort`,
+`cenario1`, `falha-participante`, `falha-coordenador`, `cenario4`, `bloqueio`, `transacoes-js`,
+`localstack-saude`, `comprovante-s3-dynamo`, `api-comprovante`, `nuvem-fora-do-ar`). Sem Docker,
+`scripts\sprint4.ps1 subir|parar|derrubar <id> [-Falha <ponto>]` sobe as agências como processos.
 
 ---
 

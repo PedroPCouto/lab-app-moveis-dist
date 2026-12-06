@@ -1,0 +1,40 @@
+=== Parte C - transferencias abortadas: nenhum efeito residual ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:20:01
+>>> antes
+    conta 0 = 685.00 (reservado 0.00, disponivel 685.00)
+    conta 1 = 840.00 (reservado 0.00, disponivel 840.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+
+--- saldo insuficiente: conta 2 tenta enviar 150 (tem 100) ---
+PS> Invoke-RestMethod -Method Post http://localhost:4002/transferencias -Headers $jwtAna -Body '{"idOrigem":2,"idDestino":0,"valor":150}'
+HTTP 422 {"erro":"Transferencia abortada (2PC): Saldo insuficiente.","txId":"20a6751c-2180-4c38-a14e-9474c88c2f40","resultado":"ABORT","coordenador":2,
+        "motivos":["Saldo insuficiente."]}
+
+--- conta de destino inexistente (99): no Sprint 2 era aqui que o dinheiro sumia ---
+PS> Invoke-RestMethod -Method Post http://localhost:4001/transferencias -Headers $jwtAna -Body '{"idOrigem":1,"idDestino":99,"valor":50}'
+HTTP 422 {"erro":"Transferencia abortada (2PC): Conta 99 nao encontrada nesta agencia.","txId":"132f7979-0be9-4796-837f-7dc1ec348a4b",
+        "resultado":"ABORT","coordenador":2,"motivos":["Conta 99 nao encontrada nesta agencia."]}
+
+>>> depois
+    conta 0 = 685.00 (reservado 0.00, disponivel 685.00)
+    conta 1 = 840.00 (reservado 0.00, disponivel 840.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+
+PS> docker compose logs agencia-0 agencia-1 agencia-2 | Select-String '2PC_(VOTO_SIM|VOTO_NAO|DECISAO_ABORT|ABORT_APLICADO|CONCLUIDA)'
+agencia-2 | 13:20:02.346 [Vetor [295, 302, 452]] 2PC_VOTO_NAO {txId=20a6751c, tipo=DEBITO, idConta=2, valor=150, motivo=Saldo insuficiente.}
+agencia-0 | 13:20:02.347 [Vetor [297, 302, 449]] 2PC_VOTO_SIM {txId=20a6751c, tipo=CREDITO, idConta=0, valor=150, reservado=0.00}
+agencia-2 | 13:20:02.349 [Vetor [298, 302, 458]] 2PC_DECISAO_ABORT {txId=20a6751c, votos=[NAO, SIM]}
+agencia-0 | 13:20:02.351 [Vetor [300, 302, 459]] 2PC_ABORT_APLICADO {txId=20a6751c, tipo=CREDITO, idConta=0, valor=150, novoSaldo=685.00,
+         reservado=0.00}
+agencia-2 | 13:20:02.356 [Vetor [301, 302, 465]] 2PC_CONCLUIDA {txId=20a6751c, decisao=ABORT}
+agencia-0 | 13:20:03.606 [Vetor [303, 302, 468]] 2PC_VOTO_NAO {txId=132f7979, tipo=CREDITO, idConta=99, valor=50,
+         motivo=Conta 99 nao encontrada nesta agencia.}
+agencia-1 | 13:20:03.606 [Vetor [301, 304, 469]] 2PC_VOTO_SIM {txId=132f7979, tipo=DEBITO, idConta=1, valor=50, reservado=50.00}
+agencia-2 | 13:20:03.617 [Vetor [304, 305, 474]] 2PC_DECISAO_ABORT {txId=132f7979, votos=[SIM, NAO]}
+agencia-1 | 13:20:03.641 [Vetor [304, 307, 475]] 2PC_ABORT_APLICADO {txId=132f7979, tipo=DEBITO, idConta=1, valor=50, novoSaldo=840.00,
+         reservado=0.00}
+agencia-2 | 13:20:03.647 [Vetor [306, 308, 480]] 2PC_CONCLUIDA {txId=132f7979, decisao=ABORT}
+>>> Invariante respeitado: soma 1625.00 igual a de antes e nenhuma reserva presa.

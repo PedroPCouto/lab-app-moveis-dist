@@ -1,0 +1,116 @@
+=== Parte D - cenario 5: o bloqueio do 2PC (coordenador cai antes de decidir e NAO volta) ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:23:32
+>>> antes
+    conta 0 = 665.00 (reservado 0.00, disponivel 665.00)
+    conta 1 = 860.00 (reservado 0.00, disponivel 860.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+PS> $env:FALHA_2PC_2 = 'coordenador-antes-de-decidir'; docker compose up -d agencia-2
+ Container iceibank-agencia-2-1 Recreate 
+ Container iceibank-agencia-2-1 Recreated 
+ Container iceibank-agencia-2-1 Starting 
+ Container iceibank-agencia-2-1 Started 
+Desligando o reinicio automatico da lider: quando ela cair, NAO volta sozinha.
+PS> docker update --restart=no iceibank-agencia-2-1
+iceibank-agencia-2-1
+PS> Invoke-RestMethod -Method Post http://localhost:4000/transferencias -Headers $jwtAna -Body '{"idOrigem":0,"idDestino":1,"valor":100}'
+HTTP 503 {"erro":"Coordenador (agencia 2) indisponivel. Se a transacao chegou a ser decidida,
+         o 2PC a conclui sozinho; consulte o saldo antes de tentar de novo."}
+PS> docker compose ps -a agencia-2 --format "table {{.Service}}\t{{.Status}}"
+SERVICE     STATUS
+agencia-2   Exited (1) 1 second ago
+Aguardando 8 s com a lider fora do ar...
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:23:58
+PS> docker compose logs agencia-0 agencia-1 agencia-2 | Select-String 'FALHA INJETADA|(VOTO_SIM|BLOQUEADA).*b03ba4af'
+agencia-0 | 13:23:48.437 [Vetor [368, 382, 550]] 2PC_VOTO_SIM {txId=b03ba4af, tipo=DEBITO, idConta=0, valor=100, reservado=100.00}
+agencia-1 | 13:23:48.438 [Vetor [362, 386, 549]] 2PC_VOTO_SIM {txId=b03ba4af, tipo=CREDITO, idConta=1, valor=100, reservado=0.00}
+agencia-2 | [FALHA INJETADA] coordenador-antes-de-decidir: derrubando a agencia 2 agora
+agencia-0 | 13:23:50.917 [Vetor [372, 392, 550]] 2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {txId=b03ba4af, coordenador=2,
+         erro=java.net.http.HttpConnectTimeoutException: HTTP connect timed out}
+agencia-1 | 13:23:53.454 [Vetor [362, 394, 549]] 2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {txId=b03ba4af, coordenador=2,
+         erro=java.net.http.HttpConnectTimeoutException: HTTP connect timed out}
+>>> durante o bloqueio: o dinheiro reservado esta preso
+    conta 0 = 665.00 (reservado 100.00, disponivel 565.00)
+    conta 1 = 860.00 (reservado 0.00, disponivel 860.00)
+    conta 2 = (agencia 2 fora do ar)
+    soma dos saldos = 1525.00   |   soma das reservas = 100.00
+PS> Invoke-RestMethod -Method Post http://localhost:4000/contas/0/sacar -Headers $jwtAna -Body '{"valor":665.00}'   # sacar tudo,
+         inclusive o reservado
+HTTP 422 {"erro":"Saldo insuficiente: R$ 100.00 estao reservados por transferencias em andamento (disponivel: R$ 565.00)."}
+
+PS> $env:TOKEN_INTERNO = (lido do .env); node agencia\transacoes.mjs
+Estado das transacoes 2PC em 06/12/2026, 13:24:03
+
+=== Agencia 0 (http://localhost:4000) ===
+  lider conhecida: 1   vetor: [372,392,550]
+  [participante] 75f8cef6  DEBITO conta 0 R$ 100.00  estado=COMMITADO  coordenador=2
+  [participante] a17dc9e5  CREDITO conta 0 R$ 150.00  estado=ABORTADO  coordenador=2
+  [participante] 612d5081  CREDITO conta 99 R$ 50.00  estado=ABORTADO  coordenador=2  motivo=Conta 99 nao encontrada nesta agencia.
+  [participante] ef81b8e1  DEBITO conta 0 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] 24fcb921  CREDITO conta 0 R$ 80.00  estado=ABORTADO  coordenador=2
+  [participante] 59df7d7f  DEBITO conta 0 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] 7aff39a0  DEBITO conta 0 R$ 100.00  estado=COMMITADO  coordenador=2
+  [participante] 3316663f  DEBITO conta 0 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] 3afa559c  CREDITO conta 0 R$ 80.00  estado=ABORTADO  coordenador=2
+  [participante] 0962567e  DEBITO conta 0 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] ad2a57b7  DEBITO conta 0 R$ 100.00  estado=COMMITADO  coordenador=2
+  [participante] 1799c3f8  DEBITO conta 0 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] 17bcced5  DEBITO conta 0 R$ 10.00  estado=COMMITADO  coordenador=2
+  [participante] 9efd8158  CREDITO conta 0 R$ 5000.00  estado=ABORTADO  coordenador=2
+  [participante] ff092df2  DEBITO conta 0 R$ 10.00  estado=COMMITADO  coordenador=2
+  [participante] ec32d26a  CREDITO conta 0 R$ 5000.00  estado=ABORTADO  coordenador=2
+  [participante] 1e66e223  DEBITO conta 0 R$ 20.00  estado=COMMITADO  coordenador=2
+  [participante] 20a6751c  CREDITO conta 0 R$ 150.00  estado=ABORTADO  coordenador=2
+  [participante] 132f7979  CREDITO conta 99 R$ 50.00  estado=ABORTADO  coordenador=2  motivo=Conta 99 nao encontrada nesta agencia.
+  [participante] c9806f9a  DEBITO conta 0 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] 27f66130  DEBITO conta 0 R$ 20.00  estado=COMMITADO  coordenador=2
+  [participante] d32c3ba0  DEBITO conta 0 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] b03ba4af  DEBITO conta 0 R$ 100.00  estado=PREPARADO  coordenador=2
+  [conta] 0  saldo R$ 665.00  RESERVADO R$ 100.00
+
+=== Agencia 1 (http://localhost:4001) ===
+  lider conhecida: 1   vetor: [362,394,549]
+  [participante] 75f8cef6  CREDITO conta 1 R$ 100.00  estado=COMMITADO  coordenador=2
+  [participante] 612d5081  DEBITO conta 1 R$ 50.00  estado=ABORTADO  coordenador=2
+  [participante] 24fcb921  DEBITO conta 1 R$ 80.00  estado=ABORTADO  coordenador=2
+  [participante] 59df7d7f  CREDITO conta 1 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] 7aff39a0  CREDITO conta 1 R$ 100.00  estado=COMMITADO  coordenador=2
+  [participante] 3316663f  CREDITO conta 1 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] 3afa559c  DEBITO conta 1 R$ 80.00  estado=ABORTADO  coordenador=2
+  [participante] 0962567e  CREDITO conta 1 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] ad2a57b7  CREDITO conta 1 R$ 100.00  estado=COMMITADO  coordenador=2
+  [participante] 1799c3f8  CREDITO conta 1 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] 17bcced5  CREDITO conta 1 R$ 10.00  estado=COMMITADO  coordenador=2
+  [participante] ff092df2  CREDITO conta 1 R$ 10.00  estado=COMMITADO  coordenador=2
+  [participante] 1e66e223  CREDITO conta 1 R$ 20.00  estado=COMMITADO  coordenador=2
+  [participante] 132f7979  DEBITO conta 1 R$ 50.00  estado=ABORTADO  coordenador=2
+  [participante] c9806f9a  CREDITO conta 1 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] 27f66130  CREDITO conta 1 R$ 20.00  estado=COMMITADO  coordenador=2
+  [participante] d32c3ba0  CREDITO conta 1 R$ 100.00  estado=ABORTADO  coordenador=2
+  [participante] b03ba4af  CREDITO conta 1 R$ 100.00  estado=PREPARADO  coordenador=2
+  [conta] 1  saldo R$ 860.00
+
+=== Agencia 2 (http://localhost:4002) ===
+  fora do ar
+
+PS> docker compose start agencia-2
+ Container iceibank-agencia-2-1 Starting 
+ Container iceibank-agencia-2-1 Started 
+PS> Get-Date
+domingo, 6 de dezembro de 2026 13:24:11
+PS> docker compose logs agencia-0 agencia-1 agencia-2 | Select-String '(ABORTO_PRESUMIDO|RESOLVIDA|ABORT_APLICADO).*b03ba4af'
+agencia-2 | 13:24:07.243 [Vetor [369, 387, 555]] 2PC_ABORTO_PRESUMIDO {txId=b03ba4af, motivo=coordenador reiniciou sem decisao gravada}
+agencia-1 | 13:24:09.475 [Vetor [362, 395, 549]] 2PC_RESOLVIDA_POR_CONSULTA {txId=b03ba4af, coordenador=2, decisao=ABORT, observacao=null}
+agencia-1 | 13:24:09.476 [Vetor [362, 396, 549]] 2PC_ABORT_APLICADO {txId=b03ba4af, tipo=CREDITO, idConta=1, valor=100, novoSaldo=860.00,
+         reservado=0.00}
+agencia-0 | 13:24:09.934 [Vetor [373, 392, 550]] 2PC_RESOLVIDA_POR_CONSULTA {txId=b03ba4af, coordenador=2, decisao=ABORT, observacao=null}
+agencia-0 | 13:24:09.934 [Vetor [374, 392, 550]] 2PC_ABORT_APLICADO {txId=b03ba4af, tipo=DEBITO, idConta=0, valor=100, novoSaldo=665.00,
+         reservado=0.00}
+>>> depois que a lider voltou: bloqueio terminou
+    conta 0 = 665.00 (reservado 0.00, disponivel 665.00)
+    conta 1 = 860.00 (reservado 0.00, disponivel 860.00)
+    conta 2 = 100.00 (reservado 0.00, disponivel 100.00)
+    soma dos saldos = 1625.00   |   soma das reservas = 0.00
+>>> Invariante respeitado: soma 1625.00 igual a de antes e nenhuma reserva presa.

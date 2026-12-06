@@ -1,0 +1,18 @@
+=== Parte A - rotas internas protegidas pelo segredo compartilhado (x-token-interno) ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:56:55
+PS> Invoke-RestMethod http://localhost:4000/2pc/transacoes                               # sem o token
+HTTP 401 {"erro":"Token interno ausente ou invalido."}
+PS> Invoke-RestMethod http://localhost:4000/2pc/transacoes -Headers @{'x-token-interno'='chute-qualquer'}
+HTTP 401 {"erro":"Token interno ausente ou invalido."}
+PS> Invoke-RestMethod -Method Post http://localhost:4000/2pc/preparar -Body '{"txId":"ataque-1","operacao":{"idConta":0,"tipo":"CREDITO",
+        "valor":1000000},"coordenador":2}'   # sem o token
+HTTP 401 {"erro":"Token interno ausente ou invalido."}
+PS> Invoke-RestMethod -Method Post http://localhost:4000/bully/eleicao -Body '{"origemId":0,"vetorEnvio":[1,0,0]}'   # sem o token
+HTTP 401 {"erro":"Token interno ausente ou invalido."}
+
+PS> $tokenInterno = @{ 'x-token-interno' = $env:TOKEN_INTERNO }   # valor lido do .env (fora do Git)
+PS> (Invoke-RestMethod http://localhost:4000/2pc/transacoes -Headers $tokenInterno) | Select-Object agencia, lider, vetor
+HTTP 200  agencia=0  lider=2  vetor=[248,262,333]
+PS> Invoke-RestMethod http://localhost:4000/bully/lider                                   # continua publica (o app usa)
+HTTP 200 {"idAgencia":0,"liderAtual":2,"eleicaoEmAndamento":false,"horaParede":"2026-12-06T15:56:55.546073500Z"}

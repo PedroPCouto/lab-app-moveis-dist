@@ -1,0 +1,63 @@
+=== Parte A - docker compose do zero: 3 agencias em containers com volumes ===
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:48:19
+PS> docker compose down -v
+ Container iceibank-agencia-2-1 Stopping 
+ Container iceibank-agencia-1-1 Stopping 
+ Container iceibank-agencia-0-1 Stopping 
+ Container iceibank-agencia-2-1 Stopped 
+ Container iceibank-agencia-2-1 Removing 
+ Container iceibank-agencia-2-1 Removed 
+ Container iceibank-agencia-1-1 Stopped 
+ Container iceibank-agencia-1-1 Removing 
+ Container iceibank-agencia-1-1 Removed 
+ Container iceibank-agencia-0-1 Stopped 
+ Container iceibank-agencia-0-1 Removing 
+ Container iceibank-agencia-0-1 Removed 
+ Volume iceibank_dados-0 Removing 
+ Volume iceibank_dados-2 Removing 
+ Volume iceibank_dados-1 Removing 
+ Network iceibank_default Removing 
+ Volume iceibank_dados-2 Removed 
+ Volume iceibank_dados-1 Removed 
+ Volume iceibank_dados-0 Removed 
+ Network iceibank_default Removed 
+PS> docker compose up -d --build
+ Image iceibank-agencia Built 
+ Image iceibank-agencia Built 
+ Image iceibank-agencia Built 
+ Volume iceibank_dados-2 Creating 
+ Volume iceibank_dados-1 Creating 
+ Network iceibank_default Creating 
+ Volume iceibank_dados-0 Creating 
+ Volume iceibank_dados-0 Created 
+ Volume iceibank_dados-2 Created 
+ Volume iceibank_dados-1 Created 
+ Network iceibank_default Created 
+ Container iceibank-agencia-2-1 Creating 
+ Container iceibank-agencia-1-1 Creating 
+ Container iceibank-agencia-0-1 Creating 
+ Container iceibank-agencia-0-1 Created 
+ Container iceibank-agencia-1-1 Created 
+ Container iceibank-agencia-2-1 Created 
+ Container iceibank-agencia-2-1 Starting 
+ Container iceibank-agencia-0-1 Starting 
+ Container iceibank-agencia-1-1 Starting 
+ Container iceibank-agencia-0-1 Started 
+ Container iceibank-agencia-2-1 Started 
+ Container iceibank-agencia-1-1 Started 
+
+PS> Get-Date
+domingo, 6 de dezembro de 2026 12:48:49
+PS> docker compose ps --format "table {{.Service}}\t{{.Status}}\t{{.Ports}}"
+SERVICE     STATUS                    PORTS
+agencia-0   Up 25 seconds (healthy)   0.0.0.0:4000->4000/tcp, [::]:4000->4000/tcp
+agencia-1   Up 25 seconds (healthy)   0.0.0.0:4001->4001/tcp, [::]:4001->4001/tcp
+agencia-2   Up 25 seconds (healthy)   0.0.0.0:4002->4002/tcp, [::]:4002->4002/tcp
+
+PS> Invoke-RestMethod http://localhost:4000/saude
+{"status":"ok","agencia":0,"lider":2,"contas":0,"transacoesCoordenadas":0,"instante":"2026-12-06T15:48:50.271251300Z"}
+PS> Invoke-RestMethod http://localhost:4001/saude
+{"status":"ok","agencia":1,"lider":2,"contas":0,"transacoesCoordenadas":0,"instante":"2026-12-06T15:48:50.289700400Z"}
+PS> Invoke-RestMethod http://localhost:4002/saude
+{"status":"ok","agencia":2,"lider":2,"contas":0,"transacoesCoordenadas":0,"instante":"2026-12-06T15:48:50.295689200Z"}
