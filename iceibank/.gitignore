@@ -57,6 +57,7 @@ e2e/relatorio/
 # Sprint 3: resultados da suite do app (o video que vale como evidencia e copiado para
 # evidencias/sprint3/videos) e o build do Flutter
 e2e/resultados-sprint3/
+e2e/resultados-sprint4/
 app_mobile/build/
 
 # Credenciais locais (RabbitMQ/CloudAMQP) - modelo versionado em .env.exemplo

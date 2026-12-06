@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ICEIBank - Sprint 4 - painel do 2PC</title>
+<style>
+  :root {
+    --fundo: #0b1220; --cartao: #111a2e; --borda: #1f2a44; --texto: #dbe4f3; --fraco: #8392ad;
+    --verde: #34d399; --vermelho: #f87171; --ambar: #fbbf24; --ciano: #67e8f9; --roxo: #c4b5fd;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; padding: 14px 16px 120px; }
+  h1 { margin: 0 0 2px; font-size: 20px; letter-spacing: .2px; }
+  .sub { color: var(--fraco); margin-bottom: 12px; font-size: 13px; }
+  .grade { display: grid; grid-template-columns: repeat(3, 1fr) 1.05fr; gap: 12px; }
+  .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; min-height: 120px; transition: border-color .3s, box-shadow .3s; }
+  .cartao.fora { border-color: var(--vermelho); box-shadow: 0 0 0 1px var(--vermelho) inset; opacity: .75; }
+  .cartao.lider { border-color: var(--ambar); box-shadow: 0 0 0 1px var(--ambar) inset; }
+  .topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .nome { font-weight: 700; font-size: 16px; }
+  .selo { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #1e293b; color: var(--fraco); }
+  .selo.ok { background: rgba(52,211,153,.15); color: var(--verde); }
+  .selo.erro { background: rgba(248,113,113,.15); color: var(--vermelho); }
+  .selo.lider { background: rgba(251,191,36,.18); color: var(--ambar); }
+  .linha { display: flex; justify-content: space-between; gap: 8px; font-family: Consolas, monospace; font-size: 13px; padding: 2px 0; }
+  .rotulo { color: var(--fraco); }
+  .reserva { color: var(--ambar); font-weight: 700; }
+  .lista { margin-top: 6px; border-top: 1px dashed var(--borda); padding-top: 6px; font-family: Consolas, monospace; font-size: 12px; max-height: 170px; overflow: hidden; }
+  .tx { display: flex; gap: 6px; padding: 1px 0; white-space: nowrap; }
+  .tx .id { color: var(--roxo); }
+  .COMMITADO, .COMMIT, .CONCLUIDA { color: var(--verde); }
+  .ABORTADO, .ABORT { color: var(--vermelho); }
+  .PREPARADO, .PREPARANDO, .DECIDIDA { color: var(--ambar); font-weight: 700; }
+  .soma { margin-top: 12px; display: flex; gap: 18px; font-family: Consolas, monospace; font-size: 14px; background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 12px; }
+  .soma b { color: var(--ciano); }
+  .soma .alerta { color: var(--ambar); }
+  .baixo { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; margin-top: 12px; }
+  .terminal { background: #050a14; border: 1px solid var(--borda); border-radius: 10px; padding: 8px 12px; font: 12.5px/1.45 Consolas, monospace; height: 300px; overflow: hidden; white-space: pre-wrap; word-break: break-all; }
+  .terminal .cmd { color: var(--ciano); }
+  .terminal .ok { color: var(--verde); }
+  .terminal .erro { color: var(--vermelho); }
+  .terminal .nota { color: var(--ambar); }
+  .comprovante { font-family: Consolas, monospace; font-size: 12.5px; white-space: pre-wrap; color: var(--texto); }
+  .titulo-secao { color: var(--fraco); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+  <h1>ICEIBank — Sprint 4: 2PC coordenado pela lider, containers e nuvem local</h1>
+  <div class="sub" id="sub">painel ao vivo: GET /saude e /2pc/transacoes das 3 agencias (docker compose) + LocalStack</div>
+  <div class="grade">
+    <div class="cartao" id="ag0"></div>
+    <div class="cartao" id="ag1"></div>
+    <div class="cartao" id="ag2"></div>
+    <div class="cartao" id="nuvem"></div>
+  </div>
+  <div class="soma" id="soma"></div>
+  <div class="baixo">
+    <div>
+      <div class="titulo-secao">terminal (comandos reais executados durante a gravacao)</div>
+      <div class="terminal" id="terminal"></div>
+    </div>
+    <div>
+      <div class="titulo-secao">ultimo comprovante (API Gateway -> Lambda consultar-comprovante)</div>
+      <div class="cartao comprovante" id="comprovante">(nenhum ainda)</div>
+    </div>
+  </div>
+<script>
+  const reais = (v) => Number(v).toFixed(2);
+  const curto = (t) => String(t).slice(0, 8);
+
+  function cartaoAgencia(id, a) {
+    const el = document.getElementById('ag' + id);
+    if (!a || !a.noAr) {
+      el.className = 'cartao fora';
+      el.innerHTML = `<div class="topo"><span class="nome">agencia-${id}</span><span class="selo erro">FORA DO AR</span></div>`
+        + `<div class="linha"><span class="rotulo">porta</span><span>${4000 + id}</span></div>`
+        + (a && a.motivo ? `<div class="linha"><span class="rotulo">${a.motivo}</span></div>` : '');
+      return;
+    }
+    const ehLider = a.lider === id;
+    el.className = 'cartao' + (ehLider ? ' lider' : '');
+    const selo = ehLider ? '<span class="selo lider">LIDER / COORDENADORA</span>' : '<span class="selo ok">no ar</span>';
+    let html = `<div class="topo"><span class="nome">agencia-${id}</span>${selo}</div>`;
+    html += `<div class="linha"><span class="rotulo">lider conhecida</span><span>${a.lider ?? '-'}</span></div>`;
+    html += `<div class="linha"><span class="rotulo">vetor</span><span>[${(a.vetor || []).join(',')}]</span></div>`;
+    for (const c of a.contas || []) {
+      const res = Number(c.reservado) > 0 ? ` <span class="reserva">reservado ${reais(c.reservado)}</span>` : '';
+      html += `<div class="linha"><span class="rotulo">conta ${c.id}</span><span>R$ ${reais(c.saldo)}${res}</span></div>`;
+    }
+    const itens = [];
+    for (const c of (a.coordenacoes || []).slice(-4).reverse()) {
+      itens.push(`<div class="tx"><span>coord</span><span class="id">${curto(c.txId)}</span><span class="${c.estado}">${c.estado}</span><span class="${c.decisao || ''}">${c.decisao || '-'}</span><span>${c.idOrigem}&rarr;${c.idDestino} ${reais(c.valor)}</span></div>`);
+    }
+    for (const p of (a.participacoes || []).slice(-4).reverse()) {
+      itens.push(`<div class="tx"><span>part</span><span class="id">${curto(p.txId)}</span><span>${p.operacao.tipo}</span><span class="${p.estado}">${p.estado}</span></div>`);
+    }
+    html += `<div class="lista">${itens.length ? itens.join('') : '<span class="rotulo">(nenhuma transacao)</span>'}</div>`;
+    el.innerHTML = html;
+  }
+
+  function cartaoNuvem(n) {
+    const el = document.getElementById('nuvem');
+    if (!n || !n.noAr) {
+      el.className = 'cartao fora';
+      el.innerHTML = '<div class="topo"><span class="nome">LocalStack</span><span class="selo erro">FORA DO AR</span></div>'
+        + '<div class="linha"><span class="rotulo">a nuvem nao esta no caminho critico</span></div>';
+      return;
+    }
+    el.className = 'cartao';
+    let html = `<div class="topo"><span class="nome">LocalStack</span><span class="selo ok">no ar</span></div>`;
+    html += `<div class="linha"><span class="rotulo">versao</span><span>${n.versao}</span></div>`;
+    for (const [s, v] of Object.entries(n.servicos || {})) {
+      html += `<div class="linha"><span class="rotulo">${s}</span><span class="${v === 'running' || v === 'available' ? 'COMMIT' : ''}">${v}</span></div>`;
+    }
+    html += `<div class="linha"><span class="rotulo">comprovantes no DynamoDB</span><span>${n.comprovantes ?? '-'}</span></div>`;
+    el.innerHTML = html;
+  }
+
+  window.__atualizar = (dados) => {
+    for (let id = 0; id < 3; id++) cartaoAgencia(id, dados.agencias[id]);
+    cartaoNuvem(dados.nuvem);
+    const s = dados.soma;
+    document.getElementById('soma').innerHTML = s
+      ? `<span>soma dos saldos: <b>R$ ${reais(s.saldos)}</b></span><span>reservas: <b class="${s.reservas > 0 ? 'alerta' : ''}">R$ ${reais(s.reservas)}</b></span><span class="rotulo">${s.observacao || ''}</span>`
+      : '<span class="rotulo">soma indisponivel (alguma agencia fora do ar)</span>';
+  };
+
+  window.__terminal = (linhas) => {
+    const t = document.getElementById('terminal');
+    for (const l of linhas) {
+      const d = document.createElement('div');
+      d.textContent = l.texto;
+      if (l.tipo) d.className = l.tipo;
+      t.appendChild(d);
+    }
+    while (t.scrollHeight > t.clientHeight && t.firstChild) t.removeChild(t.firstChild);
+  };
+
+  window.__comprovante = (texto) => { document.getElementById('comprovante').textContent = texto; };
+</script>
+</body>
+</html>

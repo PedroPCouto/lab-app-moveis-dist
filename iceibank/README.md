@@ -52,6 +52,11 @@ Cenários de falha e prints: `scripts\evidencias-sprint4.ps1 <parte> [-Saida evi
 `localstack-saude`, `comprovante-s3-dynamo`, `api-comprovante`, `nuvem-fora-do-ar`). Sem Docker,
 `scripts\sprint4.ps1 subir|parar|derrubar <id> [-Falha <ponto>]` sobe as agências como processos.
 
+Vídeo de apresentação (~5 min, legendado):
+[`evidencias/sprint4/videos/sprint4-apresentacao.webm`](evidencias/sprint4/videos/sprint4-apresentacao.webm).
+É gravado pelo Playwright contra o sistema real (compose + LocalStack no ar), com o painel
+`e2e/apoio/painel-sprint4.html` e o frontend web: `cd e2e; npx playwright test --config playwright.sprint4.config.js`.
+
 ---
 
 ## O que mudou no Sprint 3

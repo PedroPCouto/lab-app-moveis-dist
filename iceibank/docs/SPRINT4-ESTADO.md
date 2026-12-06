@@ -28,6 +28,7 @@ Checklist e critérios em `sprint4-iceibank-adaptacao-checklist-avaliacao.md`.
 | Funcionalidade adicional | feito: `GET /saude` + healthcheck no compose; extras: timeouts do 2PC configuráveis (`TPC_*`) e DLQ na fila SQS | `controller/SaudeController.java` |
 | Prints em `evidencias/sprint4/` | feitos: os 13 do roteiro + cenario1, cenario4 e reteste-nuvem-* | `scripts/evidencias-sprint4.ps1 <parte> -Saida evidencias/sprint4/saidas/<parte>.txt` |
 | RESPOSTAS.md (5.10, 6.6, 7.4, 8.7, 9.3, 10.7 + cenários D + adicional) | feito (A–F, cenários, adicional, continuidade) | `RESPOSTAS.md`, seção Sprint 4 |
+| Vídeo de apresentação (extra, não exigido pelo roteiro) | feito (~5 min, Partes A–F, legendado) | `evidencias/sprint4/videos/sprint4-apresentacao.webm`; `e2e/sprint4.spec.js` + `e2e/apoio/painel-sprint4.html` |
 
 ## Pendências que dependem do usuário
 
